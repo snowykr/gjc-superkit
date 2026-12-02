@@ -1,0 +1,37 @@
+name: GJC standalone checks
+
+on:
+  pull_request:
+    paths:
+      - "gjc/**"
+      - "prompts/models/**"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/gjc.yml"
+  push:
+    branches: [main]
+    paths:
+      - "gjc/**"
+      - "prompts/models/**"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/gjc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  focused-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.0"
+      - run: bun install --ignore-scripts
+      - run: bun run test:gjc
+      - run: bun test tests/presets.test.ts tests/model-routing.test.ts
+      - run: bun run typecheck

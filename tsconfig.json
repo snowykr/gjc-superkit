@@ -10,5 +10,5 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["*.ts", "*.js"]
+  "include": ["*.ts", "*.js", "gjc/**/*.ts"]
 }
