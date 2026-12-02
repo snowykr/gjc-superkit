@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
-import { assertNoProfileOverlap } from "./profile.js";
+import { assertNoProfileOverlap } from "./profile.ts";
 
 export const INSTALL_SCHEMA = "omp-superkit.gjc.install.v1";
 export const INSTALLER_ID = "gjc-superkit-standalone-installer";

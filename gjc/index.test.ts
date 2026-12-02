@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import activate, { selectBehavior } from "./index";
-import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext, Selection } from "./index";
-import { ADDITION_MARKER } from "./behavior";
+import activate, { selectBehavior } from "./index.ts";
+import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext, Selection } from "./index.ts";
+import { ADDITION_MARKER } from "./behavior.ts";
 
 const TARGET_MODEL_ID = "openai/gpt-6.2-astra";
 
@@ -25,12 +25,7 @@ function startEvent(systemPrompt: unknown = ["Host policy"]): BeforeAgentStartEv
   return { systemPrompt: systemPrompt as string[] };
 }
 
-function expectUnchanged(
-  selection: Selection,
-  prompt: string[],
-  status: "skipped" | "refused",
-  reason: string,
-): void {
+function expectUnchanged(selection: Selection, prompt: string[], status: "skipped" | "refused", reason: string): void {
   expect(selection.status).toBe(status);
   expect(selection.reason).toBe(reason);
   expect(selection.systemPrompt).toBe(prompt);
@@ -222,7 +217,7 @@ describe("additive prompt preservation", () => {
       "§ Repository rules\nUse existing conventions.",
       "ROLE\nYou are the repository specialist; stay in your lane.",
       "<custom-user-note>Keep my exact wording — 日本語 ✓\n</custom-user-note>",
-      "<unfamiliar-template data-kind=\"opaque\">\n{keep this placeholder}\n</unfamiliar-template>",
+      '<unfamiliar-template data-kind="opaque">\n{keep this placeholder}\n</unfamiliar-template>',
     ];
     const prompt = [...blocks];
     const event = startEvent(prompt);
@@ -481,7 +476,9 @@ describe("no imported OMP workflows or authority", () => {
     ];
 
     for (const behavior of behaviors) {
-      expect(behavior).not.toMatch(/\beval[- ]?first\b|\bpre[- ]?walk\b|\bmoonshot\b|\bSUPER\b|\bsuper(?:work|[- ]work|[- ]power)\b/i);
+      expect(behavior).not.toMatch(
+        /\beval[- ]?first\b|\bpre[- ]?walk\b|\bmoonshot\b|\bSUPER\b|\bsuper(?:work|[- ]work|[- ]power)\b/i,
+      );
       expect(behavior).not.toContain("`eval`");
       expect(behavior).not.toContain("`todo`");
       expect(behavior).not.toContain("`task`");

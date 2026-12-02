@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   ARTIFACT_SPECS,
+  buildStandaloneArtifacts,
   INSTALL_SCHEMA,
   MANIFEST_NAME,
   PINNED_UPSTREAM_REVISION,
@@ -17,8 +18,8 @@ import {
   uninstall,
   type InstallerDependencies,
   type SourceGit,
-} from "./install";
-import { assertDedicatedProfile, PROFILE_MARKER, PROFILE_SCHEMA } from "./profile";
+} from "./install.ts";
+import { assertDedicatedProfile, PROFILE_MARKER, PROFILE_SCHEMA } from "./profile.ts";
 
 const FIXTURE_HEAD = "ab".repeat(20);
 const AUTH_SELECTOR = "/operator/selected/official-auth-profile";
@@ -291,6 +292,49 @@ describe("installation lifecycle", () => {
 });
 
 describe("source verification", () => {
+  test("real Bun builds and installer bootstrap ignore undeclared JS shadows", async () => {
+    await withFixture(async fixture => {
+      const actualSourceRoot = dirname(import.meta.dir);
+      for (const input of SOURCE_INPUTS) {
+        await writeFile(join(fixture.sourceRoot, input), await readFile(join(actualSourceRoot, input)));
+      }
+      const baseline = join(fixture.base, "verified build");
+      await buildStandaloneArtifacts({ sourceRoot: fixture.sourceRoot, outdir: baseline });
+      const shadow = 'throw new Error("UNDECLARED_SHADOW_EXECUTED");\n';
+      for (const stem of ["index", "behavior", "profile", "host-check", "install"]) {
+        await writeFile(join(fixture.sourceRoot, "gjc", `${stem}.js`), shadow);
+      }
+      await writeFile(join(fixture.sourceRoot, "prompts/models/model-matchers.ts"), shadow);
+
+      const bootstrap = Bun.spawn([process.execPath, join(fixture.sourceRoot, "gjc/install.ts"), "--help"], {
+        cwd: fixture.sourceRoot,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, exit] = await Promise.all([
+        new Response(bootstrap.stdout).text(),
+        new Response(bootstrap.stderr).text(),
+        bootstrap.exited,
+      ]);
+      expect(exit).toBe(0);
+      expect(stderr).toBe("");
+      expect(stdout).toContain("Usage:");
+      expect(stdout).not.toContain("UNDECLARED_SHADOW_EXECUTED");
+
+      fixture.deps.build = buildStandaloneArtifacts;
+      const result = await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      expect(result.state).toBe("installed");
+      expect(result.dirty).toBe(false);
+      for (const spec of ARTIFACT_SPECS) {
+        if (spec.path === "LICENSE") continue;
+        const installed = await readFile(join(fixture.root, spec.path), "utf8");
+        expect(installed).toBe(await readFile(join(baseline, spec.path), "utf8"));
+        expect(installed).not.toContain("UNDECLARED_SHADOW_EXECUTED");
+      }
+      expect(await readFile(join(fixture.sourceRoot, "gjc/behavior.js"), "utf8")).toBe(shadow);
+    });
+  });
+
   test("refuses revision, version, and pinned-ancestor mismatches before building", async () => {
     await withFixture(async fixture => {
       let builds = 0;

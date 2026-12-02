@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
-import { assertDedicatedProfile, PROFILE_MARKER, PROFILE_SCHEMA } from "./profile";
-import { codexModelId, runInstalledCodex, summarizeCodexPayload } from "./host-check";
-import { ADDITION_MARKER } from "./behavior";
+import { assertDedicatedProfile, PROFILE_MARKER, PROFILE_SCHEMA, readRuntimeProfileSelectors } from "./profile.ts";
+import { codexModelId, runInstalledCodex, summarizeCodexPayload } from "./host-check.ts";
+import { ADDITION_MARKER } from "./behavior.ts";
 
 async function fixture(run: (profile: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "superkit-profile-test-"));
@@ -16,6 +16,38 @@ async function fixture(run: (profile: string) => Promise<void>): Promise<void> {
     await rm(root, { recursive: true });
   }
 }
+
+test("transient runtime denial requires a subsequent readable selector proof and drops other values", async () => {
+  let reads = 0;
+  const selectors = await readRuntimeProfileSelectors(async () => {
+    reads += 1;
+    if (reads === 1) throw Object.assign(new Error("private error"), { code: "EACCES" });
+    return "HOME=/fixture-home\0GJC_CODING_AGENT_DIR=/fixture-profile\0PRIVATE_VALUE=do-not-return\0";
+  });
+  expect(reads).toBe(2);
+  expect(selectors).toEqual({ HOME: "/fixture-home", GJC_CODING_AGENT_DIR: "/fixture-profile" });
+});
+
+test("persistently unreadable runtimes still refuse after bounded rechecks without error disclosure", async () => {
+  let reads = 0;
+  await expect(
+    readRuntimeProfileSelectors(async () => {
+      reads += 1;
+      throw Object.assign(new Error("PRIVATE_RUNTIME_DETAIL"), { code: "EACCES" });
+    }),
+  ).rejects.toThrow("Cannot verify an operating runtime's profile boundary");
+  expect(reads).toBe(3);
+});
+
+test("a vanished runtime is distinguished from an unreadable live runtime", async () => {
+  for (const code of ["ENOENT", "ESRCH"]) {
+    expect(
+      await readRuntimeProfileSelectors(async () => {
+        throw Object.assign(new Error("PRIVATE_RUNTIME_DETAIL"), { code });
+      }),
+    ).toBeUndefined();
+  }
+});
 
 async function mark(profile: string, overrides: Record<string, unknown> = {}): Promise<void> {
   await writeFile(

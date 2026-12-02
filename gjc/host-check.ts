@@ -7,9 +7,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ADDITION_MARKER } from "./behavior.js";
-import { assertDedicatedProfile } from "./profile.js";
-import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "./index.js";
+import { ADDITION_MARKER } from "./behavior.ts";
+import { assertDedicatedProfile } from "./profile.ts";
+import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "./index.ts";
 
 async function runSyntheticCheck(profile: string | undefined): Promise<void> {
   assert(profile && isAbsolute(profile), "Pass the absolute dedicated test agent profile");

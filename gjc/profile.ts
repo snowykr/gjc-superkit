@@ -47,6 +47,37 @@ async function assertNotDefaultProfileOverlap(selected: string): Promise<void> {
   }
 }
 
+/** Recheck transient process-start/exit EACCES, but never admit an unreadable live profile. */
+export async function readRuntimeProfileSelectors(
+  readEnvironment: () => Promise<string>,
+): Promise<Record<string, string> | undefined> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let contents: string;
+    try {
+      contents = await readEnvironment();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ESRCH") return undefined;
+      if (code === "EACCES" && attempt < 2) {
+        await Bun.sleep(10);
+        continue;
+      }
+      throw new Error("Cannot verify an operating runtime's profile boundary");
+    }
+    const selectors: Record<string, string> = {};
+    for (const pair of contents.split("\0")) {
+      const equals = pair.indexOf("=");
+      if (equals < 1) continue;
+      const key = pair.slice(0, equals);
+      if (["HOME", "GJC_CODING_AGENT_DIR", "GJC_CONFIG_DIR", "PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"].includes(key)) {
+        selectors[key] = pair.slice(equals + 1);
+      }
+    }
+    return selectors;
+  }
+  throw new Error("Cannot verify an operating runtime's profile boundary");
+}
+
 /** Scan only data-free process/profile selectors for an overlapping operating runtime. */
 async function assertNotLiveProfileOverlap(selected: string): Promise<number> {
   let readableRuntimeProcesses = 0;
@@ -60,22 +91,8 @@ async function assertNotLiveProfileOverlap(selected: string): Promise<number> {
       throw new Error("Cannot verify process identity for standalone profile isolation");
     }
     if (!/^(?:gjc|bun|gajaeway)/i.test(name)) continue;
-    let contents: string;
-    try {
-      contents = await readFile(`/proc/${pid}/environ`, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "ESRCH")
-        continue;
-      throw new Error("Cannot verify an operating runtime's profile boundary");
-    }
-    const selectors: Record<string, string> = {};
-    for (const pair of contents.split("\0")) {
-      const equals = pair.indexOf("=");
-      const key = pair.slice(0, equals);
-      if (["HOME", "GJC_CODING_AGENT_DIR", "GJC_CONFIG_DIR", "PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"].includes(key)) {
-        selectors[key] = pair.slice(equals + 1);
-      }
-    }
+    const selectors = await readRuntimeProfileSelectors(() => readFile(`/proc/${pid}/environ`, "utf8"));
+    if (!selectors) continue;
     if (!selectors.HOME) throw new Error("Cannot determine an operating runtime's profile home");
     const candidates = configNames(selectors).map(name => join(selectors.HOME!, name, "agent"));
     for (let candidate of [selectors.GJC_CODING_AGENT_DIR, selectors.PI_CODING_AGENT_DIR]) {
