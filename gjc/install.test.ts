@@ -474,6 +474,106 @@ describe("source verification", () => {
 });
 
 describe("path and ownership refusals", () => {
+  test("rejects foreign manifest metadata without echoing or deleting it", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const manifestPath = join(fixture.root, MANIFEST_NAME);
+      const original = await readFile(manifestPath, "utf8");
+      const sentinel = "PRIVATE_OPERATOR_METADATA";
+      const changes: Array<(manifest: Record<string, any>) => void> = [
+        value => {
+          value.operatorNote = sentinel;
+        },
+        value => {
+          value.versions.operatorNote = sentinel;
+        },
+        value => {
+          value.artifacts["manage.js"].operatorNote = sentinel;
+        },
+        value => {
+          value.artifacts["manage.js"].source.operatorNote = sentinel;
+        },
+        value => {
+          value.sources.operatorNote = sentinel;
+        },
+        value => {
+          value.artifacts.operatorNote = sentinel;
+        },
+        value => {
+          value.createdAt = sentinel;
+        },
+        value => {
+          value.versions.bun = sentinel;
+        },
+        value => {
+          value.revision = [value.revision];
+        },
+        value => {
+          value.sources["gjc/index.ts"] = [value.sources["gjc/index.ts"]];
+        },
+        value => {
+          value.artifacts["manage.js"].sha256 = [value.artifacts["manage.js"].sha256];
+        },
+        value => {
+          value.artifacts["manage.js"].source.sha256 = [value.artifacts["manage.js"].source.sha256];
+        },
+      ];
+      let spawns = 0;
+      for (const change of changes) {
+        const altered = JSON.parse(original);
+        change(altered);
+        const edited = JSON.stringify(altered);
+        await writeFile(manifestPath, edited);
+        const inspection = await status({ root: fixture.root });
+        expect(inspection.state).toBe("invalid");
+        expect(JSON.stringify(inspection)).not.toContain(sentinel);
+        await expect(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).rejects.toThrow(
+          "foreign or modified",
+        );
+        await expect(uninstall({ root: fixture.root }, fixture.deps)).rejects.toThrow("changed or foreign");
+        await expect(
+          run(
+            { root: fixture.root, model: "gpt-6.2-astra" },
+            {
+              ...fixture.deps,
+              spawn: async () => {
+                spawns += 1;
+                return 0;
+              },
+            },
+          ),
+        ).rejects.toThrow("changed or foreign");
+        expect(await readFile(manifestPath, "utf8")).toBe(edited);
+      }
+      expect(spawns).toBe(0);
+
+      const altered = JSON.parse(original);
+      altered.operatorNote = sentinel;
+      await writeFile(manifestPath, JSON.stringify(altered));
+      const child = Bun.spawn(
+        [process.execPath, join(import.meta.dir, "install.ts"), "status", "--root", fixture.root],
+        {
+          cwd: fixture.base,
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const [stdout, stderr, exit] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      expect(exit).toBe(1);
+      expect(JSON.parse(stdout).state).toBe("invalid");
+      expect(stdout + stderr).not.toContain(sentinel);
+      expect(stderr).toBe("");
+
+      await writeFile(manifestPath, original);
+      expect((await status({ root: fixture.root })).state).toBe("installed");
+      expect((await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).state).toBe("unchanged");
+    });
+  });
+
   test("refuses symlinked source inputs", async () => {
     await withFixture(async fixture => {
       const input = join(fixture.sourceRoot, "gjc/index.ts");

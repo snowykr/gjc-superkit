@@ -325,6 +325,22 @@ export type InstallationInspection =
   | { state: "installed"; root: string; manifest: InstallManifest }
   | { state: "invalid"; root: string; reason: string };
 
+function hasExactKeys(value: unknown, expected: readonly string[]): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === expected.length &&
+    expected.every(key => Object.hasOwn(value, key))
+  );
+}
+
+function canonicalTimestamp(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 27) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value;
+}
+
 /** Verify ownership, exact tree shape, and every owned artifact hash without mutating anything. */
 export async function inspectInstallation(root: string, expectedRoot = resolve(root)): Promise<InstallationInspection> {
   const rootPath = resolve(root);
@@ -367,7 +383,20 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
     return { state: "invalid", root: rootPath, reason: "install manifest is not valid JSON" };
   }
   if (
-    !manifest ||
+    !hasExactKeys(manifest, [
+      "schema",
+      "installer",
+      "purpose",
+      "root",
+      "revision",
+      "prefixRevision",
+      "dirty",
+      "allowDirty",
+      "createdAt",
+      "versions",
+      "sources",
+      "artifacts",
+    ]) ||
     manifest.schema !== INSTALL_SCHEMA ||
     manifest.installer !== INSTALLER_ID ||
     manifest.purpose !== INSTALL_PURPOSE ||
@@ -376,13 +405,17 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
     return { state: "invalid", root: rootPath, reason: "install manifest is not owned by this installer" };
   }
   if (
-    !REVISION.test(manifest.revision ?? "") ||
+    typeof manifest.revision !== "string" ||
+    !REVISION.test(manifest.revision) ||
     manifest.prefixRevision !== PINNED_UPSTREAM_REVISION ||
     typeof manifest.dirty !== "boolean" ||
     typeof manifest.allowDirty !== "boolean" ||
-    !manifest.versions ||
+    (manifest.dirty && !manifest.allowDirty) ||
+    !canonicalTimestamp(manifest.createdAt) ||
+    !hasExactKeys(manifest.versions, ["bun", "gjc"]) ||
     manifest.versions.gjc !== REQUIRED_GJC_VERSION ||
-    typeof manifest.versions.bun !== "string"
+    typeof manifest.versions.bun !== "string" ||
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.versions.bun)
   ) {
     return { state: "invalid", root: rootPath, reason: "install manifest provenance is invalid" };
   }
@@ -410,24 +443,18 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
     return { state: "invalid", root: rootPath, reason: "unexpected installed adapter entries" };
   }
 
-  if (!manifest.sources || typeof manifest.sources !== "object") {
-    return { state: "invalid", root: rootPath, reason: "manifest source records are missing" };
-  }
-  const sourceKeys = Object.keys(manifest.sources);
   if (
-    sourceKeys.length !== SOURCE_INPUTS.length ||
-    !SOURCE_INPUTS.every(input => HEX64.test(manifest.sources[input] ?? ""))
+    !hasExactKeys(manifest.sources, SOURCE_INPUTS) ||
+    !SOURCE_INPUTS.every(input => typeof manifest.sources[input] === "string" && HEX64.test(manifest.sources[input]!))
   ) {
     return { state: "invalid", root: rootPath, reason: "manifest source records are incomplete" };
   }
 
-  if (!manifest.artifacts || typeof manifest.artifacts !== "object") {
-    return { state: "invalid", root: rootPath, reason: "manifest artifact records are missing" };
-  }
-  const artifactKeys = Object.keys(manifest.artifacts);
   if (
-    artifactKeys.length !== ARTIFACT_SPECS.length ||
-    !ARTIFACT_SPECS.every(spec => artifactKeys.includes(spec.path))
+    !hasExactKeys(
+      manifest.artifacts,
+      ARTIFACT_SPECS.map(spec => spec.path),
+    )
   ) {
     return { state: "invalid", root: rootPath, reason: "manifest artifact set is not exactly the owned set" };
   }
@@ -435,13 +462,16 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
   for (const spec of ARTIFACT_SPECS) {
     const record = manifest.artifacts[spec.path];
     if (
-      !record ||
+      !hasExactKeys(record, ["path", "sha256", "bytes", "source"]) ||
       record.path !== spec.path ||
-      !HEX64.test(record.sha256 ?? "") ||
+      typeof record.sha256 !== "string" ||
+      !HEX64.test(record.sha256) ||
       !Number.isSafeInteger(record.bytes) ||
       record.bytes < 0 ||
-      record.source?.path !== spec.source ||
-      !HEX64.test(record.source?.sha256 ?? "") ||
+      !hasExactKeys(record.source, ["path", "sha256"]) ||
+      record.source.path !== spec.source ||
+      typeof record.source.sha256 !== "string" ||
+      !HEX64.test(record.source.sha256) ||
       manifest.sources[spec.source] !== record.source.sha256
     ) {
       return { state: "invalid", root: rootPath, reason: `manifest artifact record is invalid for ${spec.path}` };
