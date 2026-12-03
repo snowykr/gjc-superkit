@@ -1,17 +1,19 @@
-# omp-superkit
+# gjc-superkit
 
 English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
-Model-specific prompts, code mode and SUPER workflows for [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi). OMP retains control of tools, permissions and execution; this extension adapts working methods and adds planning, research and specialist skills.
+Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [GJC standalone Astra/Sol port](gjc/AI-GUIDE.md). The GJC port is additive-only and currently supports no-tool questions and smoke checks, not interactive coding/TUI operation.
+
+The original model-specific prompts, code mode and SUPER workflows for [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) remain below. OMP retains control of tools, permissions and execution; its extension adapts working methods and adds planning, research and specialist skills.
 
 ## Getting started
 
 With Git, Bun and OMP installed:
 
 ```bash
-git clone --recurse-submodules https://github.com/dbc-hbin/omp-superkit.git
-bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
-omp -e ./omp-superkit
+git clone --recurse-submodules https://github.com/snowykr/gjc-superkit.git
+bun ./gjc-superkit/upstream/materialize-frontend-refs.mjs
+omp -e ./gjc-superkit
 ```
 
 In the interactive TUI, enter `/super <task>` or `super <task>` to activate SUPER. It starts an OMP-native goal if continuation isn't stopped and there is no existing goal to preserve. Existing goals, including paused or budget-limited ones, are preserved. RPC clients must create native goals separately.
@@ -77,6 +79,10 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 **Code mode is model-facing guidance, not a sandbox or an execution security boundary.**
 
 Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [session integration](index.ts), [native guidance](host-guidance.ts).
+
+## GJC 0.22.2 standalone port
+
+Separate from the OMP extension installation and workflows above, [`gjc/`](gjc/) contains an additive Astra/Sol adapter for GJC 0.22.2 on Linux/glibc. It atomically publishes a private dedicated standalone artifact and does not change normal OMP behavior, profiles, authentication, tools, or workflows. See the [GJC AI guide](gjc/AI-GUIDE.md) for authorization, verified-commit install, run, status, interrupted-operation recovery, and uninstall requirements.
 
 ## Updates and tests
 

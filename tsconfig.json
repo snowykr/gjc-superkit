@@ -6,9 +6,10 @@
     "strict": true,
     "allowJs": true,
     "checkJs": false,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["*.ts", "*.js"]
+  "include": ["*.ts", "*.js", "gjc/**/*.ts"]
 }

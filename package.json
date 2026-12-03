@@ -1,11 +1,11 @@
 {
-  "name": "omp-superkit",
+  "name": "gjc-superkit",
   "version": "0.1.0",
-  "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
+  "description": "GJC-native standalone Astra/Sol port of omp-superkit, retaining the original OMP extension.",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dbc-hbin/omp-superkit.git"
+    "url": "https://github.com/snowykr/gjc-superkit.git"
   },
   "omp": {
     "extensions": ["./index.ts"]
@@ -29,11 +29,14 @@
     "goal-interruption.ts",
     "goal-evidence.ts",
     "prompts/",
+    "gjc/",
     "skills/",
     "README*.md"
   ],
   "scripts": {
     "build": "bun upstream/materialize-frontend-refs.mjs",
+    "gjc:install": "bun gjc/install.ts",
+    "test:gjc": "bun test gjc/index.test.ts gjc/profile.test.ts gjc/host-check.test.ts gjc/install.test.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"
