@@ -36,7 +36,7 @@
   "scripts": {
     "build": "bun upstream/materialize-frontend-refs.mjs",
     "gjc:install": "bun gjc/install.ts",
-    "test:gjc": "bun test gjc/index.test.ts gjc/profile.test.ts gjc/install.test.ts",
+    "test:gjc": "bun test gjc/index.test.ts gjc/profile.test.ts gjc/host-check.test.ts gjc/install.test.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"

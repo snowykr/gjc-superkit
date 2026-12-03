@@ -3,10 +3,16 @@
 // provider credentials, settings, history, or foreign profile contents.
 import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
-import { assertNoProfileOverlap } from "./profile.ts";
+import { assertNoProfileOverlap, trustedAccountHome } from "./profile.ts";
+import { validateCodexPrompt } from "./host-check.ts";
+import {
+  atomicMove, assertPrivateDirectory, assertPrivateFile, assertTrustedAncestors, clearOperation, createStage, discardStage,
+  operationPaths, readOperation, recoverOperation, sealStage, snapshotOwnedTree, verifySeal,
+  withDestinationLock, writeOperation,
+} from "./filesystem.ts";
 
 export const INSTALL_SCHEMA = "omp-superkit.gjc.install.v1";
 export const INSTALLER_ID = "gjc-superkit-standalone-installer";
@@ -25,6 +31,7 @@ export const SOURCE_INPUTS = [
   "gjc/host-check.ts",
   "gjc/profile.ts",
   "gjc/install.ts",
+  "gjc/filesystem.ts",
   "prompts/models/model-matchers.js",
   "gjc/LICENSE",
   "prompts/models/LICENSE",
@@ -36,6 +43,8 @@ export const ARTIFACT_SPECS = [
   { path: "manage.js", source: "gjc/install.ts" },
   { path: "LICENSE", source: "gjc/LICENSE" },
 ] as const;
+
+const OWNED_FILES = [MANIFEST_NAME, ...ARTIFACT_SPECS.map(spec => spec.path)];
 
 export interface ArtifactRecord {
   path: string;
@@ -81,12 +90,11 @@ export interface InstallerDependencies {
   scriptPath?: string;
   env?: Record<string, string | undefined>;
   bunPath?: string;
-  spawn?: (command: string[], env: Record<string, string | undefined>, cwd: string) => Promise<number>;
-  removeTree?: (path: string) => Promise<void>;
-  renamePath?: (from: string, to: string) => Promise<void>;
+  spawn?: (command: string[], env: Record<string, string | undefined>, cwd: string, lockFd: number) => Promise<number>;
+  checkpoint?: (phase: string) => Promise<void>;
 }
 
-export function defaultInstallRoot(home = homedir()): string {
+export function defaultInstallRoot(home = trustedAccountHome()): string {
   return join(home, ".local", "share", "gjc-superkit-standalone");
 }
 
@@ -355,6 +363,12 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
   if (rootEntry.isSymbolicLink() || !rootEntry.isDirectory()) {
     return { state: "invalid", root: rootPath, reason: "install root is not a regular directory" };
   }
+  try {
+    await assertTrustedAncestors(dirname(rootPath));
+    await assertPrivateDirectory(rootPath);
+  } catch (error) {
+    return { state: "invalid", root: rootPath, reason: error instanceof Error ? error.message : "Untrusted installation tree" };
+  }
 
   const manifestPath = join(rootPath, MANIFEST_NAME);
   const manifestEntry = await lstat(manifestPath).catch(error => {
@@ -367,6 +381,8 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
   if (manifestEntry.isSymbolicLink() || !manifestEntry.isFile()) {
     return { state: "invalid", root: rootPath, reason: "install manifest is not a regular file" };
   }
+  try { await assertPrivateFile(manifestPath); }
+  catch { return { state: "invalid", root: rootPath, reason: "install manifest is not a private owned file" }; }
   let raw: string;
   try {
     raw = await readFile(manifestPath, "utf8");
@@ -438,6 +454,8 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
   if (adapterEntry.isSymbolicLink() || !adapterEntry.isDirectory()) {
     return { state: "invalid", root: rootPath, reason: "installed adapter is not a regular directory" };
   }
+  try { await assertPrivateDirectory(adapterPath); }
+  catch { return { state: "invalid", root: rootPath, reason: "installed adapter is not a private owned directory" }; }
   const adapterEntries = await readdir(adapterPath);
   if (adapterEntries.length !== 1 || adapterEntries[0] !== "index.js") {
     return { state: "invalid", root: rootPath, reason: "unexpected installed adapter entries" };
@@ -481,6 +499,8 @@ export async function inspectInstallation(root: string, expectedRoot = resolve(r
     if (artifactEntry.isSymbolicLink() || !artifactEntry.isFile()) {
       return { state: "invalid", root: rootPath, reason: `installed artifact is not a regular file: ${spec.path}` };
     }
+    try { await assertPrivateFile(artifactPath); }
+    catch { return { state: "invalid", root: rootPath, reason: `installed artifact is not a private owned file: ${spec.path}` }; }
     if (artifactEntry.size !== record.bytes) {
       return { state: "invalid", root: rootPath, reason: `installed artifact size mismatch: ${spec.path}` };
     }
@@ -542,92 +562,6 @@ async function prepareStaging(
   };
 }
 
-type PublicationExpectation =
-  | { kind: "file"; sha256: string; bytes: number }
-  | { kind: "adapter"; sha256: string; bytes: number };
-
-async function publicationExpectations(
-  staging: string,
-  manifest: InstallManifest,
-): Promise<Record<string, PublicationExpectation>> {
-  const expectations: Record<string, PublicationExpectation> = {};
-  for (const spec of ARTIFACT_SPECS) {
-    const record = manifest.artifacts[spec.path]!;
-    if (spec.path === "adapter/index.js") {
-      expectations.adapter = { kind: "adapter", sha256: record.sha256, bytes: record.bytes };
-    } else {
-      expectations[spec.path] = { kind: "file", sha256: record.sha256, bytes: record.bytes };
-    }
-  }
-  const manifestPath = join(staging, MANIFEST_NAME);
-  const manifestEntry = await lstat(manifestPath);
-  if (manifestEntry.isSymbolicLink() || !manifestEntry.isFile()) {
-    throw new Error("Generated install manifest is not a regular file");
-  }
-  expectations[MANIFEST_NAME] = {
-    kind: "file",
-    sha256: await hashFile(manifestPath),
-    bytes: manifestEntry.size,
-  };
-  return expectations;
-}
-
-async function removeIfUnchanged(path: string, expected: PublicationExpectation): Promise<void> {
-  let entry: Awaited<ReturnType<typeof lstat>>;
-  try {
-    entry = await lstat(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
-  }
-  if (expected.kind === "file") {
-    if (entry.isSymbolicLink() || !entry.isFile() || entry.size !== expected.bytes) return;
-    if ((await hashFile(path)) !== expected.sha256) return;
-    await rm(path);
-    return;
-  }
-  if (entry.isSymbolicLink() || !entry.isDirectory()) return;
-  const child = join(path, "index.js");
-  let childEntry: Awaited<ReturnType<typeof lstat>>;
-  try {
-    childEntry = await lstat(child);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    await rmdir(path).catch(() => undefined);
-    return;
-  }
-  if (childEntry.isSymbolicLink() || !childEntry.isFile() || childEntry.size !== expected.bytes) return;
-  if ((await hashFile(child)) !== expected.sha256) return;
-  await rm(child);
-  await rmdir(path).catch(error => {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOTEMPTY" && code !== "EEXIST" && code !== "ENOENT") throw error;
-  });
-}
-
-/** Remove only unchanged files this process published; leave unknown or edited content in place. */
-async function rollbackPublication(
-  root: string,
-  moved: readonly string[],
-  expectations: Record<string, PublicationExpectation>,
-): Promise<boolean> {
-  for (const name of moved) {
-    const expected = expectations[name];
-    if (!expected) continue;
-    try {
-      await removeIfUnchanged(join(root, name), expected);
-    } catch {
-      // Preserve anything that changed or cannot be proven ours.
-    }
-  }
-  try {
-    await rmdir(root);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export interface InstallOptions {
   root?: string;
   revision: string;
@@ -665,103 +599,67 @@ export async function install(options: InstallOptions, deps: InstallerDependenci
   }
   await verifyLicenseNotices(sourceRoot);
   const sourceHashes = await hashSources(sourceRoot);
-
-  const existing = await inspectInstallation(root);
-  if (existing.state === "invalid") {
-    throw new Error(`Refusing a foreign or modified destination: ${existing.reason}`);
-  }
-
-  const parent = dirname(root);
-  const stagingParent = options.dryRun ? tmpdir() : parent;
-  if (!options.dryRun) {
-    await assertNoSymlinkAncestors(root);
-    await mkdir(parent, { recursive: true });
-  }
-  const staging = await mkdtemp(join(stagingParent, `.${basename(root)}.install-`));
-  try {
-    await (deps.build ?? buildStandaloneArtifacts)({ sourceRoot, outdir: staging });
-    await assertSourceStable(sourceRoot, revision, dirty, sourceHashes, deps);
-    const manifest = await prepareStaging(staging, sourceRoot, sourceHashes);
-    const artifactPaths = ARTIFACT_SPECS.map(spec => spec.path);
-    manifest.root = root;
-    manifest.revision = revision;
-    manifest.prefixRevision = PINNED_UPSTREAM_REVISION;
-    manifest.dirty = dirty;
-    manifest.allowDirty = options.allowDirty === true;
-    manifest.createdAt = (deps.now?.() ?? new Date()).toISOString();
-    manifest.versions = { bun: Bun.version, gjc: gjcVersion };
-    manifest.sources = sortedRecord(sourceHashes);
-    manifest.artifacts = sortedRecord(manifest.artifacts);
-    await writeFile(join(staging, MANIFEST_NAME), `${JSON.stringify(manifest, null, 2)}\n`);
-    await assertSourceStable(sourceRoot, revision, dirty, sourceHashes, deps);
-
-    const result = (state: InstallResult["state"]): InstallResult => ({
-      state,
-      root,
-      revision,
-      dirty,
-      artifacts: artifactPaths,
-    });
-
-    if (existing.state === "installed") {
-      if (manifestFingerprint(existing.manifest) !== manifestFingerprint(manifest)) {
-        throw new Error("Refusing to overwrite an installation with different sources, artifacts, or build provenance");
-      }
-      return result(options.dryRun ? "dry-run" : "unchanged");
-    }
-
-    if (options.dryRun) return result("dry-run");
-
-    const expectations = await publicationExpectations(staging, manifest);
+  return withDestinationLock(root, options.dryRun ? "read" : "install", async () => {
+    const pending = await readOperation(root, OWNED_FILES);
+    if (options.dryRun && pending) throw new Error("Interrupted operation; inspect recover --dry-run first");
+    if (!options.dryRun) await recoverOperation(root, OWNED_FILES, deps.checkpoint);
+    const before = await inspectInstallation(root);
+    if (before.state === "invalid") throw new Error(`Refusing a foreign or modified destination: ${before.reason}`);
+    const staging = options.dryRun ? await mkdtemp(join(tmpdir(), "gjc-superkit-dry-")) : await createStage(root);
+    let recorded = false;
+    let primaryFailure: unknown;
     try {
-      await mkdir(root);
+      await (deps.build ?? buildStandaloneArtifacts)({ sourceRoot, outdir: staging });
+      await deps.checkpoint?.("install:built");
+      await assertSourceStable(sourceRoot, revision, dirty, sourceHashes, deps);
+      const manifest = await prepareStaging(staging, sourceRoot, sourceHashes);
+      manifest.root = root;
+      manifest.revision = revision;
+      manifest.dirty = dirty;
+      manifest.allowDirty = options.allowDirty === true;
+      manifest.createdAt = (deps.now?.() ?? new Date()).toISOString();
+      manifest.versions = { bun: Bun.version, gjc: gjcVersion };
+      manifest.sources = sortedRecord(sourceHashes);
+      manifest.artifacts = sortedRecord(manifest.artifacts);
+      await writeFile(join(staging, MANIFEST_NAME), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+      const seal = await sealStage(staging, OWNED_FILES);
+      const checked = await inspectInstallation(staging, root);
+      if (checked.state !== "installed") throw new Error("Complete staged installation failed verification");
+      await assertSourceStable(sourceRoot, revision, dirty, sourceHashes, deps);
+      const current = await inspectInstallation(root);
+      if (current.state === "invalid") throw new Error("Refusing a foreign or modified destination created during installation");
+      const result = (state: InstallResult["state"]): InstallResult => ({
+        state, root, revision, dirty, artifacts: ARTIFACT_SPECS.map(spec => spec.path),
+      });
+      if (current.state === "installed") {
+        if (manifestFingerprint(current.manifest) !== manifestFingerprint(manifest)) {
+          throw new Error("Refusing to overwrite an installation with different sources, artifacts, or build provenance");
+        }
+        return result(options.dryRun ? "dry-run" : "unchanged");
+      }
+      if (options.dryRun) return result("dry-run");
+      await verifySeal(staging, seal);
+      recorded = true;
+      await writeOperation(root, "install", staging, seal);
+      await deps.checkpoint?.("install:publishing");
+      await atomicMove(staging, root);
+      await deps.checkpoint?.("install:published");
+      await verifySeal(root, seal);
+      await clearOperation(root);
+      return result("installed");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const raced = await inspectInstallation(root);
-      if (raced.state === "installed" && manifestFingerprint(raced.manifest) === manifestFingerprint(manifest)) {
-        return result("unchanged");
-      }
-      throw new Error("Refusing to overwrite a destination created during installation");
-    }
-
-    const moved: string[] = [];
-    try {
-      for (const entry of await readdir(staging)) {
-        const source = join(staging, entry);
-        const destination = join(root, entry);
-        const sourceEntry = await lstat(source);
-        if (sourceEntry.isSymbolicLink()) throw new Error("Build produced a symlinked artifact");
-        if (entry === "adapter") {
-          if (!sourceEntry.isDirectory()) throw new Error("Build produced an invalid adapter directory");
-          await mkdir(destination);
-          moved.push(entry);
-          await copyFile(join(source, "index.js"), join(destination, "index.js"), constants.COPYFILE_EXCL);
-        } else {
-          if (!sourceEntry.isFile()) throw new Error("Build produced an invalid artifact entry");
-          await copyFile(source, destination, constants.COPYFILE_EXCL);
-          moved.push(entry);
+      primaryFailure = error;
+      throw error;
+    } finally {
+      if (!recorded) {
+        try { await discardStage(staging, OWNED_FILES); }
+        catch {
+          const reason = primaryFailure instanceof Error ? primaryFailure.message : "Stage cleanup failed";
+          throw new Error(`${reason}; unpublished stage contains unverified content and was preserved`);
         }
       }
-      const published = await inspectInstallation(root);
-      if (published.state !== "installed") {
-        throw new Error(
-          `Published installation failed verification: ${published.state === "invalid" ? published.reason : "absent"}`,
-        );
-      }
-    } catch (error) {
-      let preserved = true;
-      try {
-        preserved = !(await rollbackPublication(root, moved, expectations));
-      } catch {
-        preserved = true;
-      }
-      const message = error instanceof Error ? error.message : "Publication failed";
-      throw new Error(preserved ? `${message}; preserved partial or foreign content` : message);
     }
-    return result("installed");
-  } finally {
-    await rm(staging, { recursive: true, force: true });
-  }
+  });
 }
 
 export interface StatusOptions {
@@ -772,15 +670,19 @@ export interface StatusOptions {
 export type StatusResult =
   | { state: "absent"; root: string }
   | { state: "installed"; root: string; manifest: InstallManifest }
-  | { state: "invalid"; root: string; reason: string };
+  | { state: "invalid"; root: string; reason: string }
+  | { state: "interrupted"; root: string; operation: "install" | "uninstall"; id: string };
 
 export async function status(options: StatusOptions, deps: InstallerDependencies = {}): Promise<StatusResult> {
   void deps;
   const root = absoluteRoot(options.root, defaultInstallRoot());
   await assertNoProfileOverlap(root);
   await assertNoSymlinkAncestors(root);
-  const inspection = await inspectInstallation(root);
-  return inspection;
+  return withDestinationLock(root, "read", async () => {
+    const operation = await readOperation(root, OWNED_FILES);
+    if (operation) return { state: "interrupted", root, operation: operation.kind, id: operation.id };
+    return inspectInstallation(root);
+  });
 }
 
 export interface UninstallOptions {
@@ -798,43 +700,44 @@ export async function uninstall(options: UninstallOptions, deps: InstallerDepend
   const root = absoluteRoot(options.root, defaultInstallRoot());
   await assertNoProfileOverlap(root);
   await assertNoSymlinkAncestors(root);
-  const inspection = await inspectInstallation(root);
-  const artifacts = ARTIFACT_SPECS.map(spec => spec.path);
-  if (inspection.state === "absent") return { state: "absent", root, artifacts };
-  if (inspection.state === "invalid") {
-    throw new Error(`Refusing to remove a changed or foreign installation: ${inspection.reason}`);
-  }
-  if (options.dryRun) return { state: "dry-run", root, artifacts };
+  return withDestinationLock(root, options.dryRun ? "read" : "mutate", async () => {
+    const pending = await readOperation(root, OWNED_FILES);
+    if (options.dryRun && pending) throw new Error("Interrupted operation; inspect recover --dry-run first");
+    const recovered = options.dryRun ? undefined : await recoverOperation(root, OWNED_FILES, deps.checkpoint);
+    const inspection = await inspectInstallation(root);
+    const artifacts = ARTIFACT_SPECS.map(spec => spec.path);
+    if (inspection.state === "absent") return { state: recovered === "uninstall" ? "removed" : "absent", root, artifacts };
+    if (inspection.state === "invalid") throw new Error(`Refusing to remove a changed or foreign installation: ${inspection.reason}`);
+    if (options.dryRun) return { state: "dry-run", root, artifacts };
+    await deps.checkpoint?.("uninstall:inspected");
+    const seal = await snapshotOwnedTree(root, OWNED_FILES);
+    const current = await inspectInstallation(root);
+    if (current.state !== "installed" || manifestFingerprint(current.manifest) !== manifestFingerprint(inspection.manifest)) {
+      throw new Error("Installation changed during removal; preserving it");
+    }
+    await verifySeal(root, seal);
+    const quarantine = operationPaths(root, randomUUID()).quarantine;
+    await writeOperation(root, "uninstall", quarantine, seal);
+    await deps.checkpoint?.("uninstall:recorded");
+    await recoverOperation(root, OWNED_FILES, deps.checkpoint);
+    return { state: "removed", root, artifacts };
+  });
+}
 
-  const quarantine = join(dirname(root), `.${basename(root)}.uninstall-${randomUUID()}`);
-  const move = deps.renamePath ?? rename;
-  await move(root, quarantine);
-  const quarantined = await inspectInstallation(quarantine, root);
-  if (quarantined.state !== "installed") {
-    try {
-      await move(quarantine, root);
-    } catch {
-      throw new Error(
-        "Uninstall refused: the installation changed during removal and was quarantined without deletion",
-      );
+export async function recover(options: StatusOptions, deps: InstallerDependencies = {}) {
+  const root = absoluteRoot(options.root, defaultInstallRoot());
+  await assertNoProfileOverlap(root);
+  await assertNoSymlinkAncestors(root);
+  return withDestinationLock(root, options.dryRun ? "read" : "mutate", async () => {
+    const operation = await readOperation(root, OWNED_FILES);
+    if (!operation) return { state: "nothing-pending", root };
+    if (options.dryRun) {
+      await recoverOperation(root, OWNED_FILES, undefined, true);
+      return { state: "dry-run", root, operation: operation.kind, id: operation.id };
     }
-    throw new Error("Uninstall refused: the installation changed during removal and was restored without deletion");
-  }
-  try {
-    await (deps.removeTree ?? ((path: string) => rm(path, { recursive: true, force: false })))(quarantine);
-  } catch {
-    try {
-      await move(quarantine, root);
-    } catch {
-      throw new Error("Uninstall failed; the verified installation remains quarantined and could not be restored");
-    }
-    const afterFailure = await inspectInstallation(root, root).catch(() => undefined);
-    if (afterFailure?.state === "installed") {
-      throw new Error("Uninstall failed; the verified installation was preserved");
-    }
-    throw new Error("Uninstall failed; preserved remainder is incomplete or quarantined");
-  }
-  return { state: "removed", root, artifacts };
+    await recoverOperation(root, OWNED_FILES, deps.checkpoint);
+    return { state: "recovered", root, operation: operation.kind, id: operation.id };
+  });
 }
 
 export interface RunOptions {
@@ -854,16 +757,21 @@ async function spawnStandalone(
   command: string[],
   env: Record<string, string | undefined>,
   cwd: string,
+  lockFd: number,
 ): Promise<number> {
-  const child = Bun.spawn(command, { cwd, env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+  const child = Bun.spawn(command, { cwd, env, stdin: lockFd, stdout: "inherit", stderr: "inherit" });
   return child.exited;
 }
 
 export async function run(options: RunOptions, deps: InstallerDependencies = {}): Promise<RunResult> {
+  validateCodexPrompt(options.prompt);
+  const model = assertStandaloneModel(options.model);
   const root = options.root === undefined ? inferInstalledRoot(deps) : absoluteRoot(options.root, defaultInstallRoot());
   await assertNoProfileOverlap(root);
   await assertNoSymlinkAncestors(root);
   await verifyGjcVersion(deps);
+  return withDestinationLock(root, "read", async lockFd => {
+  if (await readOperation(root, OWNED_FILES)) throw new Error("Interrupted operation; recover before running");
   const inspection = await inspectInstallation(root);
   if (inspection.state === "absent") {
     throw new Error("Standalone installation is not installed at the selected root");
@@ -871,7 +779,7 @@ export async function run(options: RunOptions, deps: InstallerDependencies = {})
   if (inspection.state === "invalid") {
     throw new Error(`Refusing to run a changed or foreign installation: ${inspection.reason}`);
   }
-  const model = assertStandaloneModel(options.model);
+  if (lockFd === undefined) throw new Error("Missing destination lifetime lock");
   const env: Record<string, string | undefined> = {
     ...(deps.env ?? process.env),
     OMP_SUPERKIT_INSTALLED_ENTRY: join(root, "adapter", "index.js"),
@@ -883,12 +791,13 @@ export async function run(options: RunOptions, deps: InstallerDependencies = {})
     model,
     ...(options.prompt === undefined ? [] : [options.prompt]),
   ];
-  const exit = await (deps.spawn ?? spawnStandalone)(command, env, process.cwd());
+  const exit = await (deps.spawn ?? spawnStandalone)(command, env, process.cwd(), lockFd);
   if (exit !== 0) throw new Error(`Standalone harness exited with status ${exit}`);
   return { state: "completed", root, model, exit };
+  });
 }
 
-export type CliCommand = "install" | "status" | "uninstall" | "run" | "help";
+export type CliCommand = "install" | "status" | "uninstall" | "recover" | "run" | "help";
 
 export interface CliInvocation {
   command: CliCommand;
@@ -906,6 +815,7 @@ export const USAGE = `Usage:
   bun gjc/install.ts install --root <absolute destination> --revision <exact 40-char HEAD> [--allow-dirty] [--dry-run]
   bun gjc/install.ts status --root <absolute destination> [--dry-run]
   bun gjc/install.ts uninstall --root <absolute destination> [--dry-run]
+  bun gjc/install.ts recover --root <absolute destination> [--dry-run]
   bun gjc/install.ts run --root <absolute destination> --model gpt-6.2-astra|gpt-6.2-sol [--prompt TEXT]
   bun <root>/manage.js run --model gpt-6.2-astra|gpt-6.2-sol [--prompt TEXT]
 
@@ -915,7 +825,7 @@ The installed manage.js infers its own root; the source run command requires --r
 export function parseCli(argv: readonly string[]): CliInvocation {
   const [command, ...rest] = argv;
   if (!command || command === "--help" || command === "-h") return { command: "help", options: {} };
-  if (!["install", "status", "uninstall", "run"].includes(command)) {
+  if (!["install", "status", "uninstall", "recover", "run"].includes(command)) {
     throw new Error("Unknown command");
   }
   const options: CliInvocation["options"] = {};
@@ -959,6 +869,7 @@ export function parseCli(argv: readonly string[]): CliInvocation {
     install: ["--root", "--revision", "--allow-dirty", "--dry-run"],
     status: ["--root", "--dry-run"],
     uninstall: ["--root", "--dry-run"],
+    recover: ["--root", "--dry-run"],
     run: ["--root", "--model", "--prompt"],
   };
   for (const flag of seen) {
@@ -966,6 +877,7 @@ export function parseCli(argv: readonly string[]): CliInvocation {
       throw new Error(`Option is not valid for ${command}`);
     }
   }
+  if (command === "run") validateCodexPrompt(options.prompt);
   return { command: command as Exclude<CliCommand, "help">, options };
 }
 
@@ -995,6 +907,10 @@ async function main(argv: readonly string[]): Promise<void> {
   if (invocation.command === "uninstall") {
     const result = await uninstall({ root: options.root, dryRun: options.dryRun });
     console.log(JSON.stringify({ ok: true, ...result }, null, 2));
+    return;
+  }
+  if (invocation.command === "recover") {
+    console.log(JSON.stringify({ ok: true, ...await recover({ root: options.root, dryRun: options.dryRun }) }, null, 2));
     return;
   }
   const result = await run({ root: options.root, model: options.model ?? "", prompt: options.prompt });

@@ -1,15 +1,21 @@
 // Installed-CLI integration checks. The default mode is explicitly synthetic.
 // --codex uses the installed SDK and inherited official authentication, with
 // temporary settings/extensions, no tools, and in-memory transcript storage.
+// Standard input carries the installer's destination lifetime lock for this
+// no-tool noninteractive protocol; user prompts arrive only as arguments.
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ADDITION_MARKER } from "./behavior.ts";
+import { assertDestinationLock } from "./filesystem.ts";
 import { assertDedicatedProfile } from "./profile.ts";
 import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "./index.ts";
+
+/** The installer maps the destination lifetime lock onto inherited stdin (fd 0). */
+const INHERITED_LOCK_DESCRIPTOR = 0;
 
 async function runSyntheticCheck(profile: string | undefined): Promise<void> {
   assert(profile && isAbsolute(profile), "Pass the absolute dedicated test agent profile");
@@ -208,6 +214,42 @@ export function codexModelId(value: string): string {
   return value;
 }
 
+/** Derive the destination root from the exact installed `<root>/adapter/index.js` entry. */
+export function installedDestinationRoot(artifact: string): string {
+  assert(
+    isAbsolute(artifact) && resolve(artifact) === artifact,
+    "Installed adapter entry must be an exact absolute path",
+  );
+  assert(
+    basename(artifact) === "index.js" && basename(dirname(artifact)) === "adapter",
+    "Installed adapter entry must be <root>/adapter/index.js",
+  );
+  const root = dirname(dirname(artifact));
+  assert(root !== parse(root).root, "Installed adapter entry must not sit directly at a filesystem root");
+  return root;
+}
+
+export const CODEX_SMOKE_PROMPT = "Do not use tools or change files. Reply with exactly ASTRA_SOL_SMOKE_OK.";
+
+/**
+ * Reject an explicitly supplied empty/whitespace-only prompt before any auth,
+ * artifact, or provider work. An absent prompt keeps the supported smoke mode;
+ * a valid prompt is returned unchanged so its internal spacing is preserved.
+ */
+export function validateCodexPrompt(prompt: string | undefined): string | undefined {
+  if (prompt === undefined) return undefined;
+  assert(prompt.trim().length > 0, "Refusing an explicit empty or whitespace-only --prompt");
+  return prompt;
+}
+
+/** Choose the single-turn custom prompt or the supported two-turn smoke mode. */
+export function codexPromptMode(prompt: string | undefined): { prompt: string; turns: number } {
+  const supplied = validateCodexPrompt(prompt);
+  return supplied === undefined
+    ? { prompt: CODEX_SMOKE_PROMPT, turns: 2 }
+    : { prompt: supplied, turns: 1 };
+}
+
 /** Inspect only system text in memory; never persist payloads, headers or identifiers. */
 export function summarizeCodexPayload(payload: unknown, baseline: readonly string[]) {
   const body = payload as {
@@ -287,6 +329,8 @@ export async function runInstalledCodex(
     artifact: string;
     modelId: string;
     prompt?: string;
+    /** Trusted helper/test seam; production callers inherit the descriptor on stdin. */
+    lockFd?: number;
   },
 ): Promise<void> {
   const receipt = input?.receipt ?? process.env.OMP_SUPERKIT_CODEX_RECEIPT;
@@ -294,6 +338,7 @@ export async function runInstalledCodex(
   const artifact = input?.artifact ?? process.env.OMP_SUPERKIT_CODEX_ARTIFACT;
   const modelId = codexModelId(input?.modelId ?? process.env.OMP_SUPERKIT_CODEX_MODEL ?? "");
   const requestedPrompt = input?.prompt ?? process.env.OMP_SUPERKIT_CODEX_PROMPT;
+  const promptMode = codexPromptMode(requestedPrompt);
   assert(receipt && authProfile && artifact, "Standalone launcher inputs missing");
   assert.equal(sdk.VERSION, "0.22.2", "Refusing an unverified installed SDK version");
   const result: Record<string, unknown> = {
@@ -302,7 +347,7 @@ export async function runInstalledCodex(
     model: modelId,
     behaviorMode: "additive-only",
     actualInference: false,
-    stage: "official-auth-resolution",
+    stage: "destination-lifetime-lock",
     turns: [],
   };
   let auth: AuthHandle | undefined;
@@ -310,8 +355,15 @@ export async function runInstalledCodex(
   let settings: SettingsHandle | undefined;
   let session: Awaited<ReturnType<InstalledSDK["createAgentSession"]>>["session"] | undefined;
   try {
+    // The borrowed descriptor is never reopened, closed or unlocked here: the
+    // inherited OFD keeps the destination lock held through worker cleanup.
+    await assertDestinationLock(
+      installedDestinationRoot(artifact),
+      input?.lockFd ?? INHERITED_LOCK_DESCRIPTOR,
+    );
     // The inherited official profile is used ONLY by the official auth resolver.
     // Settings, extension discovery, artifacts and transcript storage stay isolated.
+    result.stage = "official-auth-resolution";
     auth = await sdk.discoverAuthStorage(authProfile);
     result.targetAuthAvailable = auth.hasAuth("openai-codex");
     result.stage = "target-catalog-lookup";
@@ -412,10 +464,8 @@ export async function runInstalledCodex(
       },
     });
     result.stage = "provider-inference";
-    const prompt = requestedPrompt ?? "Do not use tools or change files. Reply with exactly ASTRA_SOL_SMOKE_OK.";
-    const repeats = requestedPrompt ? 1 : 2;
-    for (let index = 0; index < repeats; index++) {
-      await session.prompt(prompt);
+    for (let index = 0; index < promptMode.turns; index++) {
+      await session.prompt(promptMode.prompt);
       const last = session.messages.filter(message => message.role === "assistant").at(-1);
       turn.hookErrors = hookErrors;
       turn.stopReason = last?.stopReason;
@@ -445,7 +495,7 @@ export async function runInstalledCodex(
         wire?.additions === 1 && wire.preservedBaseline,
         "Wire prompt did not preserve the installed addition/baseline",
       );
-      if (!requestedPrompt) assert.equal(output, "ASTRA_SOL_SMOKE_OK");
+      if (requestedPrompt === undefined) assert.equal(output, "ASTRA_SOL_SMOKE_OK");
       turn.output = output;
       turn.stopReason = last.stopReason;
     }
@@ -486,6 +536,8 @@ export async function runInstalledCodex(
 
 async function launchCodex(modelId: string, prompt?: string): Promise<void> {
   codexModelId(modelId);
+  // Validate an explicitly supplied prompt before reading auth/artifact environment.
+  const validatedPrompt = validateCodexPrompt(prompt);
   const authProfile = process.env.GJC_CODING_AGENT_DIR;
   assert(
     authProfile && isAbsolute(authProfile),
@@ -498,6 +550,9 @@ async function launchCodex(modelId: string, prompt?: string): Promise<void> {
     "Set OMP_SUPERKIT_INSTALLED_ENTRY to the installed adapter index.js",
   );
   assert(await Bun.file(installedEntry).exists(), "Installed adapter entry missing");
+  // Validate the installer's inherited descriptor against that exact artifact
+  // destination before creating probes or spawning protected work.
+  await assertDestinationLock(installedDestinationRoot(installedEntry), INHERITED_LOCK_DESCRIPTOR);
   const workspace = await mkdtemp(join(tmpdir(), "superkit-codex-"));
   const profile = join(workspace, "agent");
   const probe = join(profile, "extensions/standalone-sdk");
@@ -535,8 +590,11 @@ export default async function activate(gjc) {
           OMP_SUPERKIT_CODEX_RECEIPT: receipt,
           OMP_SUPERKIT_CODEX_ARTIFACT: installedEntry,
           OMP_SUPERKIT_CODEX_MODEL: modelId,
-          OMP_SUPERKIT_CODEX_PROMPT: prompt,
+          OMP_SUPERKIT_CODEX_PROMPT: validatedPrompt,
         },
+        // Explicitly hand the verified lock OFD to the worker; both spawns
+        // preserve the same open-file description until the worker exits.
+        stdin: INHERITED_LOCK_DESCRIPTOR,
         stdout: "pipe",
         stderr: "pipe",
       },

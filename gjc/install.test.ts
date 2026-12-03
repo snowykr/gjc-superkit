@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -13,6 +13,7 @@ import {
   manifestFingerprint,
   parseCli,
   parseGjcVersion,
+  recover,
   run,
   status,
   uninstall,
@@ -20,6 +21,7 @@ import {
   type SourceGit,
 } from "./install.ts";
 import { assertDedicatedProfile, PROFILE_MARKER, PROFILE_SCHEMA } from "./profile.ts";
+import { operationPaths, readOperation } from "./filesystem.ts";
 
 const FIXTURE_HEAD = "ab".repeat(20);
 const AUTH_SELECTOR = "/operator/selected/official-auth-profile";
@@ -42,6 +44,7 @@ const SOURCE_CONTENT: Record<string, string> = {
   "gjc/host-check.ts": 'export const fixture = "host-check";\n',
   "gjc/profile.ts": 'export const fixture = "profile";\n',
   "gjc/install.ts": 'export const fixture = "install";\n',
+  "gjc/filesystem.ts": 'export const fixture = "filesystem";\n',
   "prompts/models/model-matchers.js": "export function isGpt62Model() { return true; }\n",
   "gjc/LICENSE": `${LICENSE_CORE}\nScope: fixture-only adapter notice.\n`,
   "prompts/models/LICENSE": LICENSE_CORE,
@@ -150,6 +153,349 @@ async function readManifest(root: string): Promise<Record<string, any>> {
   return JSON.parse(await readFile(join(root, MANIFEST_NAME), "utf8"));
 }
 
+async function pendingOperation(root: string) {
+  const value = await readOperation(root, [MANIFEST_NAME, ...ARTIFACT_SPECS.map(spec => spec.path)]);
+  if (!value) throw new Error("Expected a pending operation");
+  return value;
+}
+
+async function operationAtBarrier(fixture: Fixture, operation: "install" | "uninstall", phase: string) {
+  const program = `
+import { install, uninstall } from ${JSON.stringify(join(import.meta.dir, "install.ts"))};
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+const root=${JSON.stringify(fixture.root)}, sourceRoot=${JSON.stringify(fixture.sourceRoot)};
+const artifacts=${JSON.stringify(DEFAULT_ARTIFACTS)};
+const deps={sourceRoot,version:async()=>"0.22.2",git:{head:async()=>${JSON.stringify(FIXTURE_HEAD)},isAncestor:async()=>true,dirty:async()=>false},
+build:async({outdir})=>{await mkdir(join(outdir,"adapter"),{recursive:true});for(const [path,data] of Object.entries(artifacts))await writeFile(join(outdir,path),data);},
+checkpoint:async(current)=>{if(current===${JSON.stringify(phase)}){console.log("BARRIER");await Bun.stdin.text();}}};
+try{console.log(JSON.stringify(await ${operation}({root,revision:${JSON.stringify(FIXTURE_HEAD)}},deps)));}
+catch(error){console.error(error.message);process.exitCode=1;}
+`;
+  const child = Bun.spawn([process.execPath, "-e", program], {
+    cwd: fixture.base, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = child.stdout.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const value = await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Fixture barrier timed out")), 10000); }),
+    ]);
+    if (value.done || !new TextDecoder().decode(value.value).includes("BARRIER")) {
+      throw new Error("Fixture worker failed before barrier");
+    }
+  } catch (error) {
+    child.kill("SIGKILL"); await child.exited; throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+    reader.releaseLock();
+  }
+  return child;
+}
+
+async function runtimeAtBarrier(fixture: Fixture, bootstrap: boolean) {
+  const standalone = `
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+if (${bootstrap} && process.argv[2] !== "--fixture-bootstrap") {
+  const child = spawn(process.execPath, [import.meta.path, "--fixture-bootstrap"], {
+    stdio: ["inherit", "inherit", "ignore", "ipc"], env: process.env,
+  });
+  child.once("message", message => {
+    process.stdout.write(JSON.stringify(message) + "\\n", () => process.kill(process.pid, "SIGKILL"));
+  });
+  await new Promise(resolve => child.once("exit", resolve));
+} else {
+  const server = Bun.serve({hostname:"127.0.0.1",port:0,async fetch(request) {
+    if (new URL(request.url).pathname === "/stop") {
+      server.stop(); return new Response("stopped");
+    }
+    const loaded = await import(pathToFileURL(process.env.OMP_SUPERKIT_INSTALLED_ENTRY).href);
+    server.stop(); return Response.json({marker:loaded.marker});
+  }});
+  const ready = {phase:"RUNTIME_BARRIER",port:server.port};
+  if (process.send) process.send(ready); else console.log(JSON.stringify(ready));
+}
+`;
+  await install({ root: fixture.root, revision: FIXTURE_HEAD }, {
+    ...fixture.deps,
+    build: fakeBuilder({ "standalone.js": standalone, "adapter/index.js": 'export const marker = "original";\n' }),
+  });
+  const program = `
+import {run} from ${JSON.stringify(join(import.meta.dir, "install.ts"))};
+try { await run({root:${JSON.stringify(fixture.root)},model:"gpt-6.2-astra"},{version:async()=>"0.22.2"}); }
+catch(error) {
+  if (!error.message.includes("Standalone harness exited")) throw error;
+  console.error("EXPECTED_RUNTIME_EXIT"); process.exitCode=1;
+}`;
+  const manager = Bun.spawn([process.execPath, "-e", program], {
+    cwd: fixture.base, env: { HOME: process.env.HOME ?? homedir(), PATH: process.env.PATH ?? "" }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = manager.stdout.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let line = "";
+  try {
+    await Promise.race([
+      (async () => {
+        while (!line.includes("\n")) {
+          const part = await reader.read();
+          if (part.done) throw new Error("Runtime fixture exited before barrier");
+          line += new TextDecoder().decode(part.value);
+        }
+      })(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Runtime barrier timed out")), 10000); }),
+    ]);
+  } catch (error) {
+    manager.kill("SIGKILL"); await manager.exited;
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const ready = JSON.parse(line.trim());
+  if (ready.phase !== "RUNTIME_BARRIER" || !Number.isInteger(ready.port)) throw new Error("Invalid runtime barrier");
+  const request = (path: string) => fetch(`http://127.0.0.1:${ready.port}/${path}`, { signal: AbortSignal.timeout(10000) });
+  let drainPromise: Promise<void> | undefined;
+  const drain = () => {
+    drainPromise ??= (async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          (async () => {
+            while (!(await reader.read()).done) { /* consume the retained stream to EOF */ }
+          })(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Runtime exit timed out")), 10000); }),
+        ]);
+        reader.releaseLock();
+      } finally { if (timer) clearTimeout(timer); }
+    })();
+    return drainPromise;
+  };
+  return {
+    manager, request, drain,
+    async close() {
+      if (drainPromise) {
+        const settled = await drainPromise.then(() => true, () => false);
+        if (settled) return;
+      }
+      await request("stop").catch(() => undefined);
+      if (manager.exitCode === null) { manager.kill("SIGKILL"); await manager.exited; }
+      await drain().catch(() => undefined);
+    },
+  };
+}
+
+describe("published review process boundaries", () => {
+  for (const [operation, phase] of [
+    ["install", "install:publishing"], ["install", "install:published"], ["uninstall", "uninstall:quarantined"],
+  ] as const) {
+    test(`nonprivate descendants preserve ${phase} recovery records and bytes`, async () => {
+      await withFixture(async fixture => {
+        if (operation === "uninstall") await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+        const child = await operationAtBarrier(fixture, operation, phase);
+        child.kill("SIGKILL"); await child.exited;
+        const record = await pendingOperation(fixture.root);
+        const tree = phase === "install:published" ? fixture.root : record.entry;
+        const journal = operationPaths(fixture.root).journal;
+        const bytes = await readFile(journal, "utf8");
+        const adapter = join(tree, "adapter");
+        await chmod(adapter, 0o777);
+        for (const dryRun of [true, false]) {
+          await expect(recover({ root: fixture.root, dryRun }, fixture.deps)).rejects.toThrow("private");
+          expect((await lstat(adapter)).mode & 0o777).toBe(0o777);
+          expect(await readFile(journal, "utf8")).toBe(bytes);
+          expect(await readFile(join(tree, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
+        }
+        expect((await status({ root: fixture.root })).state).toBe("interrupted");
+        await chmod(adapter, 0o700);
+        expect((await recover({ root: fixture.root }, fixture.deps)).state).toBe("recovered");
+        expect((await status({ root: fixture.root })).state).toBe(operation === "install" ? "installed" : "absent");
+      });
+    });
+  }
+
+  for (const bootstrap of [false, true]) {
+    test(`surviving ${bootstrap ? "bootstrap" : "standalone"} keeps the original runtime lock after owner death`, async () => {
+      await withFixture(async fixture => {
+        const runtime = await runtimeAtBarrier(fixture, bootstrap);
+        try {
+          if (bootstrap) {
+            expect(await runtime.manager.exited).not.toBe(0);
+            expect((await new Response(runtime.manager.stderr).text()).trim()).toBe("EXPECTED_RUNTIME_EXIT");
+          } else {
+            runtime.manager.kill("SIGKILL"); await runtime.manager.exited;
+          }
+          await expect(uninstall({ root: fixture.root }, fixture.deps)).rejects.toThrow("busy");
+          await expect(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).rejects.toThrow("busy");
+          expect(await (await runtime.request("release")).json()).toEqual({ marker: "original" });
+          await runtime.drain();
+          expect((await uninstall({ root: fixture.root }, fixture.deps)).state).toBe("removed");
+          expect((await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).state).toBe("installed");
+        } finally { await runtime.close(); }
+      });
+    });
+  }
+
+  test("refuses a shared writable parent before a manager can be substituted", async () => {
+    await withFixture(async fixture => {
+      await chmod(fixture.base, 0o755);
+      await mkdir(dirname(fixture.root), { recursive: true });
+      await chmod(dirname(fixture.root), 0o777);
+      await expect(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).rejects.toThrow();
+      await expect(lstat(fixture.root)).rejects.toThrow();
+    });
+  });
+
+  test("SIGKILL during publication leaves a supported retry, never a partial final root", async () => {
+    await withFixture(async fixture => {
+      const child = await operationAtBarrier(fixture, "install", "install:publishing");
+      child.kill("SIGKILL"); await child.exited;
+      expect((await status({ root: fixture.root })).state).not.toBe("invalid");
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      expect((await status({ root: fixture.root })).state).toBe("installed");
+    });
+  });
+
+  test("SIGKILL after quarantine is discoverable and restart removal completes", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const child = await operationAtBarrier(fixture, "uninstall", "uninstall:quarantined");
+      child.kill("SIGKILL"); await child.exited;
+      expect((await status({ root: fixture.root })).state).not.toBe("absent");
+      await uninstall({ root: fixture.root }, fixture.deps);
+      expect((await status({ root: fixture.root })).state).toBe("absent");
+      expect((await readdir(dirname(fixture.root))).filter(name => name.includes("uninstall-") || name.includes("quarantine-"))).toEqual([]);
+    });
+  });
+
+  test("concurrent uninstall cannot invalidate a successful unchanged install", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const child = await operationAtBarrier(fixture, "install", "install:built");
+      try {
+        await expect(uninstall({ root: fixture.root }, fixture.deps)).rejects.toThrow("busy");
+        child.stdin.end();
+        expect(await child.exited).toBe(0);
+        expect((await status({ root: fixture.root })).state).toBe("installed");
+      } finally {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        await child.exited;
+      }
+      expect((await uninstall({ root: fixture.root }, fixture.deps)).state).toBe("removed");
+    });
+  });
+
+  test("accepts a trusted public parent but publishes only private owned code", async () => {
+    await withFixture(async fixture => {
+      await chmod(fixture.base, 0o755);
+      await mkdir(dirname(fixture.root), { mode: 0o755 });
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      expect((await lstat(dirname(fixture.root))).mode & 0o777).toBe(0o755);
+      for (const path of [fixture.root, join(fixture.root, "adapter")]) {
+        const stat = await lstat(path);
+        expect(stat.mode & 0o777).toBe(0o700);
+        expect(stat.uid).toBe(process.geteuid!());
+      }
+      for (const name of [MANIFEST_NAME, ...ARTIFACT_SPECS.map(spec => spec.path)]) {
+        expect((await lstat(join(fixture.root, name))).mode & 0o777).toBe(0o600);
+      }
+      expect((await status({ root: fixture.root })).state).toBe("installed");
+    });
+  });
+
+  for (const phase of ["install:published", "uninstall:recorded", "uninstall:removed-file", "uninstall:removed-tree"]) {
+    test(`SIGKILL at ${phase} is attributable and recovers after kernel lock release`, async () => {
+      await withFixture(async fixture => {
+        const operation = phase.startsWith("install:") ? "install" : "uninstall";
+        if (operation === "uninstall") await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+        const child = await operationAtBarrier(fixture, operation, phase);
+        child.kill("SIGKILL"); await child.exited;
+        expect((await status({ root: fixture.root })).state).toBe("interrupted");
+        const journal = operationPaths(fixture.root).journal;
+        const bytes = await readFile(journal, "utf8");
+        expect((await recover({ root: fixture.root, dryRun: true }, fixture.deps)).state).toBe("dry-run");
+        expect(await readFile(journal, "utf8")).toBe(bytes);
+        await expect(run({ root: fixture.root, model: "gpt-6.2-astra" }, fixture.deps)).rejects.toThrow("Interrupted operation");
+        expect((await recover({ root: fixture.root }, fixture.deps)).state).toBe("recovered");
+        expect((await status({ root: fixture.root })).state).toBe(operation === "install" ? "installed" : "absent");
+        await expect(lstat(journal)).rejects.toMatchObject({ code: "ENOENT" });
+        expect((await recover({ root: fixture.root }, fixture.deps)).state).toBe("nothing-pending");
+      });
+    });
+  }
+
+  test("concurrent install cannot publish into an uninstall's quarantined root", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const child = await operationAtBarrier(fixture, "uninstall", "uninstall:quarantined");
+      try {
+        await expect(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).rejects.toThrow("busy");
+        child.stdin.end(); expect(await child.exited).toBe(0);
+      } finally {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        await child.exited;
+      }
+      expect((await status({ root: fixture.root })).state).toBe("absent");
+      expect((await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps)).state).toBe("installed");
+    });
+  });
+
+  test("a copied operation record cannot recover or remove a different destination", async () => {
+    await withFixture(async fixture => {
+      const child = await operationAtBarrier(fixture, "install", "install:publishing");
+      child.kill("SIGKILL"); await child.exited;
+      const original = await pendingOperation(fixture.root);
+      const otherRoot = join(dirname(fixture.root), "different destination");
+      const copied = operationPaths(otherRoot).journal;
+      const bytes = await readFile(operationPaths(fixture.root).journal, "utf8");
+      await writeFile(copied, bytes, { mode: 0o600 });
+      await expect(recover({ root: otherRoot }, fixture.deps)).rejects.toThrow("root-bound");
+      expect(await readFile(copied, "utf8")).toBe(bytes);
+      expect(await readFile(join(original.entry, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
+      await recover({ root: fixture.root }, fixture.deps);
+      expect((await status({ root: fixture.root })).state).toBe("installed");
+    });
+  });
+
+  test("changed quarantined bytes refuse even dry-run recovery and preserve every remaining file", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const child = await operationAtBarrier(fixture, "uninstall", "uninstall:quarantined");
+      child.kill("SIGKILL"); await child.exited;
+      const operation = await pendingOperation(fixture.root);
+      await writeFile(join(operation.entry, "LICENSE"), "FOREIGN_CHANGED_BYTES");
+      for (const dryRun of [true, false]) {
+        await expect(recover({ root: fixture.root, dryRun }, fixture.deps)).rejects.toThrow("content changed");
+        expect(await readFile(join(operation.entry, "LICENSE"), "utf8")).toBe("FOREIGN_CHANGED_BYTES");
+        expect(await readFile(join(operation.entry, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
+      }
+    });
+  });
+
+  test("nonprivate and hardlinked manager files are refused before the runtime spawn", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      let spawns = 0;
+      fixture.deps.spawn = async () => { spawns++; return 0; };
+      const manager = join(fixture.root, "manage.js");
+      await chmod(manager, 0o666);
+      await expect(run({ root: fixture.root, model: "gpt-6.2-astra" }, fixture.deps)).rejects.toThrow("private owned file");
+      expect((await lstat(manager)).mode & 0o777).toBe(0o666);
+      await chmod(manager, 0o600);
+      const outside = join(fixture.base, "linked manager");
+      await link(manager, outside);
+      await expect(run({ root: fixture.root, model: "gpt-6.2-astra" }, fixture.deps)).rejects.toThrow("private owned file");
+      expect(spawns).toBe(0);
+      expect(await readFile(outside, "utf8")).toBe(DEFAULT_ARTIFACTS["manage.js"]);
+      await rm(outside);
+      expect((await run({ root: fixture.root, model: "gpt-6.2-astra" }, fixture.deps)).state).toBe("completed");
+      expect(spawns).toBe(1);
+    });
+  });
+});
+
 describe("installer CLI and version contract", () => {
   test("accepts exactly the documented commands and flags", () => {
     expect(parseCli([]).command).toBe("help");
@@ -191,13 +537,29 @@ describe("installer CLI and version contract", () => {
       expect(() => parseGjcVersion(value)).toThrow("version format");
     }
   });
+
+  test("rejects explicit empty prompts before version, installation, or runtime work", async () => {
+    await withFixture(async fixture => {
+      let probes = 0;
+      const deps = {
+        ...fixture.deps,
+        version: async () => { probes++; return "0.22.2"; },
+        spawn: async () => { probes++; return 0; },
+      };
+      for (const prompt of ["", " \t\n"]) {
+        expect(() => parseCli(["run", "--model", "gpt-6.2-astra", "--prompt", prompt])).toThrow("empty");
+        await expect(run({ root: fixture.root, model: "gpt-6.2-astra", prompt }, deps)).rejects.toThrow("empty");
+      }
+      expect(probes).toBe(0);
+    });
+  });
 });
 
 describe("installation lifecycle", () => {
   test("installs, reports status, preserves sibling files, and repeats idempotently", async () => {
     await withFixture(async fixture => {
       const destinationParent = dirname(fixture.root);
-      await mkdir(destinationParent, { recursive: true });
+      await mkdir(destinationParent, { recursive: true, mode: 0o700 });
       await writeFile(join(destinationParent, "unrelated-user-file.txt"), "keep me");
 
       const first = await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
@@ -248,29 +610,31 @@ describe("installation lifecycle", () => {
   test("cleans staging after an injected build failure and leaves no destination", async () => {
     await withFixture(async fixture => {
       fixture.deps.build = async ({ outdir }) => {
-        await writeFile(join(outdir, "partial.tmp"), "partial");
+        await writeFile(join(outdir, "standalone.js"), "partial");
         throw new Error("injected build failure");
       };
       const error = await failure(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps));
       expect(error.message).toContain("injected build failure");
       await expect(lstat(fixture.root)).rejects.toMatchObject({ code: "ENOENT" });
       const entries = await readdir(dirname(fixture.root)).catch(() => [] as string[]);
-      expect(entries.filter(name => name.includes(".install-"))).toEqual([]);
+      expect(entries.filter(name => name.includes(".stage-"))).toEqual([]);
     });
   });
 
-  test("partial publication preserves unknown content and removes only verified files", async () => {
+  test("refuses unknown staged content before publication and preserves the complete stage", async () => {
     await withFixture(async fixture => {
+      let stage = "";
       fixture.deps.build = async ({ outdir }) => {
+        stage = outdir;
         await fakeBuilder()({ outdir });
         await writeFile(join(outdir, "user-added.tmp"), "preserve");
       };
       const error = await failure(install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps));
-      expect(error.message).toContain("Published installation failed verification");
-      expect(error.message).toContain("preserved partial or foreign content");
-      expect(await readFile(join(fixture.root, "user-added.tmp"), "utf8")).toBe("preserve");
-      await expect(lstat(join(fixture.root, "standalone.js"))).rejects.toMatchObject({ code: "ENOENT" });
-      expect((await status({ root: fixture.root })).state).toBe("invalid");
+      expect(error.message).toContain("preserved");
+      expect(await readFile(join(stage, "user-added.tmp"), "utf8")).toBe("preserve");
+      expect(await readFile(join(stage, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
+      await expect(lstat(fixture.root)).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await status({ root: fixture.root })).state).toBe("absent");
     });
   });
 
@@ -301,7 +665,7 @@ describe("source verification", () => {
       const baseline = join(fixture.base, "verified build");
       await buildStandaloneArtifacts({ sourceRoot: fixture.sourceRoot, outdir: baseline });
       const shadow = 'throw new Error("UNDECLARED_SHADOW_EXECUTED");\n';
-      for (const stem of ["index", "behavior", "profile", "host-check", "install"]) {
+      for (const stem of ["index", "behavior", "profile", "host-check", "install", "filesystem"]) {
         await writeFile(join(fixture.sourceRoot, "gjc", `${stem}.js`), shadow);
       }
       await writeFile(join(fixture.sourceRoot, "prompts/models/model-matchers.ts"), shadow);
@@ -320,6 +684,16 @@ describe("source verification", () => {
       expect(stderr).toBe("");
       expect(stdout).toContain("Usage:");
       expect(stdout).not.toContain("UNDECLARED_SHADOW_EXECUTED");
+
+      const manager = Bun.spawn([process.execPath, join(baseline, "manage.js"), "--help"], {
+        cwd: fixture.base, env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe",
+      });
+      const [managerHelp, managerError, managerExit] = await Promise.all([
+        new Response(manager.stdout).text(), new Response(manager.stderr).text(), manager.exited,
+      ]);
+      expect(managerExit).toBe(0);
+      expect(managerError).toBe("");
+      expect(managerHelp).toStartWith("Usage:");
 
       fixture.deps.build = buildStandaloneArtifacts;
       const result = await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
@@ -715,7 +1089,23 @@ describe("path and ownership refusals", () => {
 });
 
 describe("uninstall", () => {
-  test("dry-run verifies without removal, rollback preserves, and removal is exact", async () => {
+  test("does not authorize edited bytes captured after its initial inspection", async () => {
+    await withFixture(async fixture => {
+      await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
+      const artifact = join(fixture.root, "standalone.js");
+      await expect(uninstall({ root: fixture.root }, {
+        ...fixture.deps,
+        checkpoint: async phase => {
+          if (phase === "uninstall:inspected") await writeFile(artifact, "USER_EDIT_AFTER_INSPECTION");
+        },
+      })).rejects.toThrow("changed during removal");
+      expect(await readFile(artifact, "utf8")).toBe("USER_EDIT_AFTER_INSPECTION");
+      expect((await status({ root: fixture.root })).state).toBe("invalid");
+      await expect(lstat(operationPaths(fixture.root).journal)).rejects.toMatchObject({ code: "ENOENT" });
+    });
+  });
+
+  test("dry-run verifies without removal, interruption is visible, and retry removal is exact", async () => {
     await withFixture(async fixture => {
       await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
 
@@ -728,14 +1118,16 @@ describe("uninstall", () => {
           { root: fixture.root },
           {
             ...fixture.deps,
-            removeTree: async () => {
-              throw new Error("injected remove failure");
+            checkpoint: async phase => {
+              if (phase === "uninstall:quarantined") throw new Error("injected remove failure");
             },
           },
         ),
       );
-      expect(rollback.message).toContain("preserved");
-      expect((await status({ root: fixture.root })).state).toBe("installed");
+      expect(rollback.message).toContain("injected remove failure");
+      expect((await status({ root: fixture.root })).state).toBe("interrupted");
+      const operation = await pendingOperation(fixture.root);
+      expect(await readFile(join(operation.entry, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
 
       const removed = await uninstall({ root: fixture.root }, fixture.deps);
       expect(removed.state).toBe("removed");
@@ -746,30 +1138,30 @@ describe("uninstall", () => {
   test("revalidates the quarantined tree and preserves foreign additions before removal", async () => {
     await withFixture(async fixture => {
       await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
-      let removals = 0;
+      let quarantine = "";
       const error = await failure(
         uninstall(
           { root: fixture.root },
           {
             ...fixture.deps,
-            renamePath: async (from, to) => {
-              if (from === fixture.root) await writeFile(join(from, "sentinel"), "foreign");
-              await rename(from, to);
-            },
-            removeTree: async () => {
-              removals += 1;
+            checkpoint: async phase => {
+              if (phase !== "uninstall:quarantined") return;
+              quarantine = (await pendingOperation(fixture.root)).entry;
+              await writeFile(join(quarantine, "sentinel"), "foreign");
             },
           },
         ),
       );
-      expect(error.message).toContain("changed during removal");
-      expect(removals).toBe(0);
-      expect(await readFile(join(fixture.root, "sentinel"), "utf8")).toBe("foreign");
-      expect((await status({ root: fixture.root })).state).toBe("invalid");
+      expect(error.message).toContain("unknown transaction content");
+      expect(await readFile(join(quarantine, "sentinel"), "utf8")).toBe("foreign");
+      expect(await readFile(join(quarantine, "LICENSE"), "utf8")).toBe(SOURCE_CONTENT["gjc/LICENSE"]);
+      expect((await status({ root: fixture.root })).state).toBe("interrupted");
+      await expect(uninstall({ root: fixture.root }, fixture.deps)).rejects.toThrow("unknown transaction content");
+      expect(await readFile(join(quarantine, "sentinel"), "utf8")).toBe("foreign");
     });
   });
 
-  test("reports an incomplete remainder honestly after partial removal failure", async () => {
+  test("reports an incomplete remainder honestly and completes verified removal on retry", async () => {
     await withFixture(async fixture => {
       await install({ root: fixture.root, revision: FIXTURE_HEAD }, fixture.deps);
       const error = await failure(
@@ -777,16 +1169,19 @@ describe("uninstall", () => {
           { root: fixture.root },
           {
             ...fixture.deps,
-            removeTree: async quarantine => {
-              await rm(join(quarantine, "LICENSE"));
-              throw new Error("injected partial removal");
+            checkpoint: async phase => {
+              if (phase === "uninstall:removed-file") throw new Error("injected partial removal");
             },
           },
         ),
       );
-      expect(error.message).toContain("incomplete or quarantined");
-      expect((await status({ root: fixture.root })).state).toBe("invalid");
-      await expect(lstat(fixture.root)).resolves.toBeDefined();
+      expect(error.message).toContain("injected partial removal");
+      expect((await status({ root: fixture.root })).state).toBe("interrupted");
+      const operation = await pendingOperation(fixture.root);
+      await expect(lstat(join(operation.entry, "LICENSE"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(join(operation.entry, "standalone.js"), "utf8")).toBe(DEFAULT_ARTIFACTS["standalone.js"]);
+      expect((await uninstall({ root: fixture.root }, fixture.deps)).state).toBe("removed");
+      expect((await status({ root: fixture.root })).state).toBe("absent");
     });
   });
 

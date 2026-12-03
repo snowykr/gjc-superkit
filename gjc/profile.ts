@@ -1,13 +1,27 @@
 // Safety gate for the local integration harness, never imported by the extension.
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, normalize, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, parse, relative, resolve } from "node:path";
 
 export const PROFILE_MARKER = ".omp-superkit-standalone-profile.json";
 export const PROFILE_SCHEMA = "omp-superkit.gjc.standalone.v1";
 
 async function canonical(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path));
+  let existing = resolve(path);
+  const suffix: string[] = [];
+  for (;;) {
+    try { return join(await realpath(existing), ...suffix.reverse()); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("Cannot verify a profile path boundary");
+      const entry = await lstat(existing).catch(error => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw new Error("Cannot verify a profile path boundary");
+      });
+      if (entry || dirname(existing) === existing) throw new Error("Cannot verify a profile path boundary");
+      suffix.push(basename(existing));
+      existing = dirname(existing);
+    }
+  }
 }
 
 function configNames(selectors: Record<string, string | undefined>): string[] {
@@ -36,8 +50,41 @@ function currentProfileSelectors(): string[] {
     .map(value => (isAbsolute(value) ? value : resolve(value)));
 }
 
+/** GJC 0.22.2 Linux NSS lookup, without its environment-derived userInfo fallback. */
+export function trustedAccountHome(): string {
+  try {
+    if (process.platform !== "linux" || !process.geteuid) throw new Error();
+    const uid = process.geteuid();
+    const result = Bun.spawnSync({
+      cmd: ["getent", "passwd", String(uid)],
+      env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", LC_ALL: "C" },
+      timeout: 5000,
+      stdout: "pipe", stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error();
+    const lines = new TextDecoder().decode(result.stdout).trimEnd().split("\n");
+    const fields = lines[0]?.split(":");
+    const home = fields?.[5];
+    if (lines.length !== 1 || fields?.length !== 7 || fields[2] !== String(uid)
+      || !home || !isAbsolute(home) || resolve(home) === parse(home).root) throw new Error();
+    return resolve(home);
+  } catch {
+    throw new Error("Cannot determine the trusted account home directory");
+  }
+}
+
 async function assertNotDefaultProfileOverlap(selected: string): Promise<void> {
-  const defaults = configNames(process.env).map(name => join(homedir(), name, "agent"));
+  const launchedHome = homedir();
+  let accountHome: string;
+  try {
+    accountHome = trustedAccountHome();
+  } catch {
+    throw new Error("Cannot determine the trusted account home directory");
+  }
+  // A project dotenv HOME can replace the runtime home while the account default
+  // stays under the OS account home, so both variants must stay protected.
+  const defaultHomes = launchedHome === accountHome ? [launchedHome] : [launchedHome, accountHome];
+  const defaults = defaultHomes.flatMap(home => configNames(process.env).map(name => join(home, name, "agent")));
   for (const path of defaults) {
     if (overlaps(selected, await canonical(path))) throw new Error("Refusing a default user agent profile");
   }
@@ -50,7 +97,20 @@ async function assertNotDefaultProfileOverlap(selected: string): Promise<void> {
 /** Recheck transient process-start/exit EACCES, but never admit an unreadable live profile. */
 export async function readRuntimeProfileSelectors(
   readEnvironment: () => Promise<string>,
+  readProcessState?: () => Promise<string>,
 ): Promise<Record<string, string> | undefined> {
+  // Only an exact kernel state line proves termination; anything else keeps the refusal.
+  const terminated = async (): Promise<boolean> => {
+    if (!readProcessState) return false;
+    let status: string;
+    try {
+      status = await readProcessState();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      return code === "ENOENT" || code === "ESRCH";
+    }
+    return /^State:\s+[ZX](?:\s|$)/m.test(status);
+  };
   for (let attempt = 0; attempt < 3; attempt++) {
     let contents: string;
     try {
@@ -58,9 +118,12 @@ export async function readRuntimeProfileSelectors(
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "ESRCH") return undefined;
-      if (code === "EACCES" && attempt < 2) {
-        await Bun.sleep(10);
-        continue;
+      if (code === "EACCES") {
+        if (await terminated()) return undefined;
+        if (attempt < 2) {
+          await Bun.sleep(10);
+          continue;
+        }
       }
       throw new Error("Cannot verify an operating runtime's profile boundary");
     }
@@ -91,7 +154,10 @@ async function assertNotLiveProfileOverlap(selected: string): Promise<number> {
       throw new Error("Cannot verify process identity for standalone profile isolation");
     }
     if (!/^(?:gjc|bun|gajaeway)/i.test(name)) continue;
-    const selectors = await readRuntimeProfileSelectors(() => readFile(`/proc/${pid}/environ`, "utf8"));
+    const selectors = await readRuntimeProfileSelectors(
+      () => readFile(`/proc/${pid}/environ`, "utf8"),
+      () => readFile(`/proc/${pid}/status`, "utf8"),
+    );
     if (!selectors) continue;
     if (!selectors.HOME) throw new Error("Cannot determine an operating runtime's profile home");
     const candidates = configNames(selectors).map(name => join(selectors.HOME!, name, "agent"));

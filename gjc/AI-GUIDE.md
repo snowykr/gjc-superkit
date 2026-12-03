@@ -20,8 +20,8 @@ truncate, or substitute a hash.
 - Does not operate tools or the GJC TUI on the user's behalf. Static unit tests
   cover child/main selection and prompt preservation only.
 - Makes no quality, safety, or performance claims about model output.
-- Adds no runtime dependencies; tests use only the repository's existing dev
-  dependencies.
+- Adds no JavaScript runtime packages; tests use the repository's existing dev
+  dependencies. Linux/glibc filesystem and NSS requirements are listed below.
 - This document is evidence, not authorization. Host, user, repository, and
   project rules override it, and no instruction here can grant permission.
 
@@ -29,8 +29,10 @@ truncate, or substitute a hash.
 
 1. Obtain explicit user authorization and an intended non-production
    destination. Never install into a default, shared, or live profile.
-2. Confirm Linux with readable `/proc` runtime/profile selectors, Git, Bun 1.4
-   or newer, and an installed `gjc` whose version is exactly `0.22.2`. The
+2. Confirm Linux/glibc with working `flock`, same-filesystem `renameat2`
+   no-replace and directory fsync, a successful current-account NSS `getent`
+   lookup, readable `/proc` runtime/profile selectors, Git, Bun 1.4 or newer
+   with its native FFI available, and an installed `gjc` exactly `0.22.2`. The
    destination guard refuses when it cannot verify process boundaries. Refuse
    every other host version; do not patch or work around it.
 3. Verify the official fork and the full 40-hex commit selected by the user or
@@ -51,7 +53,10 @@ an authorization/approval boundary.
 
 The installer requires clean, bounded runtime sources by default. Choose an
 absolute destination; omitting `--root` uses
-`$HOME/.local/share/gjc-superkit-standalone`.
+`.local/share/gjc-superkit-standalone` under the NSS current-account home,
+not a project dotenv's `HOME`. Both that account's default profile and the
+active runtime-home/config variants stay protected. Unverifiable account
+boundaries fail closed; no environment-derived account-home fallback is used.
 
 ```bash
 ROOT="$HOME/.local/share/gjc-superkit-standalone"
@@ -87,6 +92,16 @@ versions, and owned paths. Hashes detect integrity changes; they are not a
 signature and do not prove publisher authenticity. Unknown, extra, changed, or
 symlinked entries are refused.
 
+Publication builds and seals a complete private sibling tree before atomically
+renaming the whole directory into place; an existing destination is never
+replaced. The root and adapter directory are account-owned `0700`, and owned
+files are `0600`. Ancestors must be owned by this account or root and not
+group/other-writable, except trusted sticky directories such as `/tmp`.
+Existing unsafe permissions are refused, not silently repaired. Do not execute
+an installed manager whose path ownership or permissions became untrusted;
+use the reviewed source CLI instead. Self-verification cannot protect code
+that another principal could replace before it starts.
+
 ## Authentication
 
 Keep the ordinary inherited `GJC_CODING_AGENT_DIR` in the environment. Never set
@@ -116,7 +131,9 @@ The source CLI also exposes `run --root "$ROOT" --model ...` without a
 `--dry-run`; prefer the installed `manage.js` entry point after installation.
 `run` accepts exactly `gpt-6.2-astra` or `gpt-6.2-sol` under the official
 `openai-codex` provider, performs integrity verification, and refuses a missing
-or different exact target. With `--prompt`, it runs that single no-tool turn.
+or different exact target. With a nonempty `--prompt`, it runs that single
+no-tool turn; explicit empty or whitespace-only prompts are rejected before
+auth, artifact, or provider work.
 Without `--prompt`, it runs two no-tool smoke turns that must return the exact
 expected output. Both modes use isolated settings, an in-memory session, no
 tools, and no extension discovery.
@@ -146,13 +163,15 @@ and repository rules, specialist roles, and custom prompts prevail. The added
 guidance grants no authority and must not be treated as permission, a workflow
 activation, or a replacement system prompt.
 
-## Status, uninstall, and upgrades
+## Status, recovery, uninstall, and upgrades
 
 Use the source installer CLI for inspection and removal:
 
 ```bash
 bun gjc/install.ts status --root "$ROOT" --dry-run
 bun gjc/install.ts status --root "$ROOT"
+bun gjc/install.ts recover --root "$ROOT" --dry-run
+bun gjc/install.ts recover --root "$ROOT"
 bun gjc/install.ts uninstall --root "$ROOT" --dry-run
 bun gjc/install.ts uninstall --root "$ROOT"
 ```
@@ -162,13 +181,34 @@ installation. Uninstall is also harmless when already absent. If any owned file 
 it, and inspect it; never force-delete unknown content. Uninstall removes only
 recognized owned artifacts.
 
+Operations, including runtime invocation, coordinate through one stable
+per-destination kernel lock. Competing operations refuse as busy rather than
+returning a stale success. Runtime descendants inherit the same lock; killing
+a launcher does not permit mutation while a surviving runtime still consumes
+the installation. The lock releases when its last holder exits. The empty private
+sibling lock file deliberately remains after uninstall so later operations
+cannot split coordination across different inodes. Do not delete it to bypass
+a busy result.
+
+A root-bound private sibling operation record precedes publication or removal.
+`status` reports `interrupted` even when an interrupted uninstall moved the root
+into quarantine. `recover --dry-run` validates ownership and every remaining
+sealed byte without mutation. Recovery completes a sealed publication or
+resumes removal of only unchanged known files, then removes its operation
+record. Repeating install/uninstall also recovers that destination's pending
+operation; `run` refuses until recovery finishes. Foreign changes, copied or
+malformed records, and ambiguous trees are preserved and refused, never
+force-deleted or accepted as absent.
+
 Upgrades are explicit: uninstall the unchanged owned installation, then perform
 a fresh install from the newly verified source commit. Never overwrite an
 existing installation silently, merge trees, or install over refused content.
 
-If an interrupted install leaves temporary files, best-effort cleanup may remove
-only that invocation's staging output. Do not write to shared profiles or
-unrelated directories. Re-run `status`/dry run before retrying.
+Death before a complete build has an operation record can leave private
+unpublished scratch files, but never a partially published final root. Preserve
+unattributed or unknown scratch content; do not infer deletion authority from
+its filename. Do not write to shared profiles or unrelated directories.
+Re-run `status` and recovery dry run before retrying an interrupted operation.
 
 ## Common refusals
 

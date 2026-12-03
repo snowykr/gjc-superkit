@@ -82,7 +82,7 @@ Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [sess
 
 ## GJC 0.22.2 standalone port
 
-Separate from the OMP extension installation and workflows above, [`gjc/`](gjc/) contains an additive Astra/Sol adapter for GJC 0.22.2. It installs only a dedicated standalone artifact under its own root and does not change normal OMP behavior, profiles, authentication, tools, or workflows. See the [GJC AI guide](gjc/AI-GUIDE.md) for authorization, verified-commit install, run, status, and uninstall requirements.
+Separate from the OMP extension installation and workflows above, [`gjc/`](gjc/) contains an additive Astra/Sol adapter for GJC 0.22.2 on Linux/glibc. It atomically publishes a private dedicated standalone artifact and does not change normal OMP behavior, profiles, authentication, tools, or workflows. See the [GJC AI guide](gjc/AI-GUIDE.md) for authorization, verified-commit install, run, status, interrupted-operation recovery, and uninstall requirements.
 
 ## Updates and tests
 
