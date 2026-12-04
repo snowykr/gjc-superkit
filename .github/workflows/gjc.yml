@@ -1,4 +1,4 @@
-name: GJC standalone checks
+name: GJC native extension checks
 
 on:
   pull_request:
@@ -33,5 +33,7 @@ jobs:
           bun-version: "1.4.0"
       - run: bun install --ignore-scripts
       - run: bun run test:gjc
+      - run: bun run test:gjc:prepare
+      - run: bun run test:gjc:host
       - run: bun test tests/presets.test.ts tests/model-routing.test.ts
       - run: bun run typecheck

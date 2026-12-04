@@ -1,5 +1,6 @@
 .DS_Store
 /node_modules/
+/.gjc-native-fixture/
 /CHANGELOG*.md
 **/__pycache__/
 *.pyc

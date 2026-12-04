@@ -1,7 +1,7 @@
 {
   "name": "gjc-superkit",
   "version": "0.1.0",
-  "description": "GJC-native standalone Astra/Sol port of omp-superkit, retaining the original OMP extension.",
+  "description": "Native Astra/Sol guidance for ordinary GJC coding sessions, retaining the original OMP extension.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -9,6 +9,9 @@
   },
   "omp": {
     "extensions": ["./index.ts"]
+  },
+  "gjc": {
+    "extensions": ["./gjc/index.ts"]
   },
   "files": [
     "index.ts",
@@ -35,8 +38,9 @@
   ],
   "scripts": {
     "build": "bun upstream/materialize-frontend-refs.mjs",
-    "gjc:install": "bun gjc/install.ts",
-    "test:gjc": "bun test gjc/index.test.ts gjc/profile.test.ts gjc/host-check.test.ts gjc/install.test.ts",
+    "test:gjc": "bun test gjc/index.test.ts gjc/behavior.test.ts gjc/host-fixture.test.ts gjc/host-check.test.ts",
+    "test:gjc:prepare": "bun gjc/prepare-host.ts",
+    "test:gjc:host": "bun gjc/host-check.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"

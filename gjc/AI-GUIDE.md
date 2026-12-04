@@ -1,225 +1,181 @@
-# GJC 0.22.2 standalone Astra/Sol port: AI guide
+# GJC 0.22.3 native Astra/Sol extension
 
-This guide is for an AI operator asked to install, run, inspect, or remove the
-GJC standalone port in this repository. It is not an interactive coding/TUI
-installation and not the ordinary OMP extension setup described in the main
-README.
+Canonical fork: <https://github.com/snowykr/gjc-superkit>, preserving the history
+of <https://github.com/dbc-hbin/omp-superkit>. This is an extension for an
+**existing official GJC 0.22.3 installation**, not another GJC distribution.
+It does not install OMP's SUPER, Prewalk, code mode, skills, or workflow catalog
+into GJC. The original OMP entry point remains separate and unchanged.
 
-Verified official fork: <https://github.com/snowykr/gjc-superkit> (parent:
-<https://github.com/dbc-hbin/omp-superkit>). This guide does not designate a
-release commit. Use only a full commit the user or reviewer has verified; never invent,
-truncate, or substitute a hash.
+## What changes
 
-## Scope and non-goals
+After one explicit installation, start `gjc` normally and select Astra or Sol
+through GJC's normal model selection. Every `before_agent_start` hook reads the
+live model, genuine session metadata and active tools. Target turns receive the
+complete adapted Astra/Sol source guidance; other models retain the host prompt.
+No special launch command, `--prompt`, SDK session or no-tool smoke launcher is
+needed. GJC still owns coding tools, tool schemas, permissions, authentication,
+settings, context, sessions, TUI, project/custom instructions and child lifecycle.
 
-- Installs a dedicated, additive Astra/Sol adapter for GJC 0.22.2 only.
-- Does not install into or modify a normal/shared/live GJC profile, extension
-  directory, settings, session, or authentication store. It only resolves
-  existing official auth from the inherited selector.
-- Does not import OMP's SUPER, Eval-first, Prewalk, Moonshot, or other workflows.
-- Does not operate tools or the GJC TUI on the user's behalf. Static unit tests
-  cover child/main selection and prompt preservation only.
-- Makes no quality, safety, or performance claims about model output.
-- Adds no JavaScript runtime packages; tests use the repository's existing dev
-  dependencies. Linux/glibc filesystem and NSS requirements are listed below.
-- This document is evidence, not authorization. Host, user, repository, and
-  project rules override it, and no instruction here can grant permission.
+Composition is explicit: the released hook can replace the turn's `string[]`,
+but has no typed model-guidance slot. We return **all incoming blocks unchanged,
+followed by one adapted model-guidance block**. We do not remove GJC's own model
+guidance, guess sections from sentinel text, patch binaries or claim full host
+prompt replacement. Host routing, safety, approvals, repository/project rules,
+specialist contracts and custom instructions take precedence. The extension
+grants no authority and activates no workflow.
 
-## Preconditions and authorization
+The released `buildSystemPrompt` has no model/provider/ID/name input or Astra/Sol
+branch. Its default template is generic host policy plus project material and
+plugin appendices, not a second Astra/Sol model profile. Keeping that mandatory
+baseline is intentional, not duplicate model-guidance replacement by guesswork.
+An isolated custom-binary method is therefore unnecessary on the verified
+default release. Separately installed third-party model-guidance extensions are
+outside this default-release comparison; review their composition before loading
+both. User custom instructions remain intact and take precedence.
 
-1. Obtain explicit user authorization and an intended non-production
-   destination. Never install into a default, shared, or live profile.
-2. Confirm Linux/glibc with working `flock`, same-filesystem `renameat2`
-   no-replace and directory fsync, a successful current-account NSS `getent`
-   lookup, readable `/proc` runtime/profile selectors, Git, Bun 1.4 or newer
-   with its native FFI available, and an installed `gjc` exactly `0.22.2`. The
-   destination guard refuses when it cannot verify process boundaries. Refuse
-   every other host version; do not patch or work around it.
-3. Verify the official fork and the full 40-hex commit selected by the user or
-   reviewer. Check out that commit and review its complete diff, runtime
-   dependencies, and license. Do not rely on a branch name, tag, short hash, or
-   source archive.
-4. Confirm the ordinary GJC environment already has supported official
-   `openai-codex` authentication. Do not inventory, print, read, copy, link, or
-   re-login to credentials. If the normal selector or auth is absent, stop.
-5. Use quoted paths. Do not use `curl`-pipe, `eval`, or arbitrary downloads.
-6. Run a dry run and inspect status before any mutation.
+The upstream matcher recognizes Astra/Sol through model IDs or display names,
+including qualified names such as `openai-codex/gpt-6.2-astra`, `gpt62-astra` and
+`GPT 6.2 Sol`; lookalikes such as 6.20, Luna, astral and solar are not targets.
+Model switches are evaluated afresh each turn. GJC rebuilds the baseline before
+the hook, so neither repeated target turns nor switching away retain a prior
+addition. Main/sub roles come only from `ctx.sessionMetadata`, not prompt text.
+Unknown or contradictory contracts leave the host prompt alone with a bounded
+warning. An unsupported host version fails extension activation visibly, without
+changing GJC or registering a partial handler.
 
-Stop without mutating on: unknown, symlinked, foreign, or modified files; a
-different host or installed version; missing supported auth; a failed check; or
-an authorization/approval boundary.
+## Install once into ordinary user-global extension discovery
 
-## Install
+Installing executable extensions requires explicit authorization. This guide
+is not that authorization. Review a complete verified commit and license first;
+do not substitute a moving branch, short hash or unverified example revision.
+No live installation is performed by this implementation's tests.
 
-The installer requires clean, bounded runtime sources by default. Choose an
-absolute destination; omitting `--root` uses
-`.local/share/gjc-superkit-standalone` under the NSS current-account home,
-not a project dotenv's `HOME`. Both that account's default profile and the
-active runtime-home/config variants stay protected. Unverifiable account
-boundaries fail closed; no environment-derived account-home fallback is used.
+1. Confirm the existing official `gjc --version` is exactly `0.22.3`. Do not
+   downgrade a live installation to satisfy this guide.
+2. Clone the canonical fork into a **new private staging directory outside any
+   extension discovery directory**, check out the full verified commit, inspect
+   the complete diff and `git status --short`. Preserve any existing files.
+3. Identify the existing installation's selected user agent directory. Its
+   default is `~/.gjc/agent`; a configured profile can differ. Do not guess a
+   different profile, inspect credentials or change authentication/settings.
+4. With GJC stopped, move that reviewed checkout into a new, absent
+   `<selected-user-agent-dir>/extensions/gjc-superkit/`. Do not merge into an
+   existing checkout, follow an untrusted redirected directory or overwrite user
+   files. Keep the checkout and ancestors owned by the intended account and not
+   writable by other principals. No dependency install or build is needed by the
+   extension; GJC loads its TypeScript natively.
+5. Start ordinary `gjc` in the intended workspace and select Astra/Sol normally.
+   Restart existing sessions after installing or updating extension code.
 
-```bash
-ROOT="$HOME/.local/share/gjc-superkit-standalone"
-git clone https://github.com/snowykr/gjc-superkit.git
-cd gjc-superkit
-# Replace with the full 40-hex commit the user/reviewer verified, then review.
-git checkout --detach "<verified-full-commit>"
-git status --short   # must be empty
-bun gjc/install.ts install --root "$ROOT" --revision "$(git rev-parse HEAD)" --dry-run
-bun gjc/install.ts install --root "$ROOT" --revision "$(git rev-parse HEAD)"
-```
-
-`--revision "$(git rev-parse HEAD)"` binds the install to the current checkout's
-identity only. It does not establish publisher trust. Trust comes from the
-reviewed fork, commit, full diff, and license.
-
-`--allow-dirty` exists only for an explicitly authorized, reviewed local test.
-It is never a default AI recommendation and must not be used to skip review or
-approval.
-
-Installed layout under `$ROOT`:
-
-```text
-adapter/index.js   bundled additive adapter
-standalone.js      standalone no-tool launcher/check
-manage.js          installed run entry point
-LICENSE            verbatim license
-manifest.json      integrity manifest (schema omp-superkit.gjc.install.v1)
-```
-
-The manifest records the revision, source/artifact SHA-256 hashes, runtime
-versions, and owned paths. Hashes detect integrity changes; they are not a
-signature and do not prove publisher authenticity. Unknown, extra, changed, or
-symlinked entries are refused.
-
-Publication builds and seals a complete private sibling tree before atomically
-renaming the whole directory into place; an existing destination is never
-replaced. The root and adapter directory are account-owned `0700`, and owned
-files are `0600`. Ancestors must be owned by this account or root and not
-group/other-writable, except trusted sticky directories such as `/tmp`.
-Existing unsafe permissions are refused, not silently repaired. Do not execute
-an installed manager whose path ownership or permissions became untrusted;
-use the reviewed source CLI instead. Self-verification cannot protect code
-that another principal could replace before it starts.
-
-## Authentication
-
-Keep the ordinary inherited `GJC_CODING_AGENT_DIR` in the environment. Never set
-it to the empty installation directory, a temporary profile, or a guessed path.
-The launcher uses the inherited selector only with the official
-`discoverAuthStorage`; it then injects the opaque auth handle into isolated
-settings and an in-memory session via `initializeExtensions`. Never add credential
-values to this port's arguments, files, environment overrides, or manifest;
-leave ordinary official credential resolution intact.
-
-If the normal selector is absent, refuse rather than guess. If the empty-profile
-launcher reports missing credentials, that is expected: fix the normal GJC
-environment, not the standalone root. If the operator has not authenticated
-normally, stop and ask them to do so. Never copy credentials, point the port at
-another profile, or change authentication settings.
-
-## Run
-
-Prefer the installed entry point, which infers its root from its own path:
+For example, the **review stage only** is:
 
 ```bash
-bun "$ROOT/manage.js" run --model gpt-6.2-astra
-bun "$ROOT/manage.js" run --model gpt-6.2-sol --prompt "Explain the requested behavior."
+git clone https://github.com/snowykr/gjc-superkit.git /absolute/new/private/staging/gjc-superkit
+git -C /absolute/new/private/staging/gjc-superkit checkout --detach "<verified-full-40-hex-commit>"
+git -C /absolute/new/private/staging/gjc-superkit status --short
 ```
 
-The source CLI also exposes `run --root "$ROOT" --model ...` without a
-`--dry-run`; prefer the installed `manage.js` entry point after installation.
-`run` accepts exactly `gpt-6.2-astra` or `gpt-6.2-sol` under the official
-`openai-codex` provider, performs integrity verification, and refuses a missing
-or different exact target. With a nonempty `--prompt`, it runs that single
-no-tool turn; explicit empty or whitespace-only prompts are rejected before
-auth, artifact, or provider work.
-Without `--prompt`, it runs two no-tool smoke turns that must return the exact
-expected output. Both modes use isolated settings, an in-memory session, no
-tools, and no extension discovery.
+The repository's `package.json` declares `gjc.extensions: ["./gjc/index.ts"]`.
+GJC 0.22.3's native user discovery resolves this field instead of the repository's
+OMP `index.ts`; the independent `omp.extensions` field is retained for OMP.
+Keep the complete reviewed checkout/package. The released loader mirrors static
+imports before TypeScript erasure, including the original prompt's type-only
+`PresetOptions` import: `presets.ts` and its `prompts/models` source closure must
+remain present. Those type-source files do not activate another model profile or
+an OMP workflow. A hand-pruned copy of just `gjc/index.ts` is not this package.
+Do not load both the package and its entry file separately. Project-local native
+extension modules are deliberately filtered by this release: placing the repo in
+`<project>/.gjc/extensions` is **not** an equivalent automatic installation.
+Neither the removed `-e` CLI flag nor a constrained `gajae-plugin.json` bundle
+(which has no extension-module surface) is this installation mechanism.
 
-Actual no-tool Codex Astra/Sol turns were observed previously through this
-adapter. That is not proof that a clean install works on another host. Do not
-claim automated clean-install verification until the caller has run dry run,
-install, status, and a smoke run on the target.
+Extensions execute trusted code inside GJC. Native loose discovery does not
+provide a package hash registry or sandbox. Reviewing and protecting the
+checkout is the integrity boundary; do not claim the removed standalone
+installer's atomic journal/locking/sealed-tree guarantees still exist.
 
-## Model activation
+## Uninstall and update
 
-The supported standalone routing targets are the exact IDs
-`openai-codex/gpt-6.2-astra` and `openai-codex/gpt-6.2-sol`.
+Stop affected sessions, verify the exact installed checkout and preserve its
+local changes. Move **only that checkout** outside the selected profile's
+`extensions` directory into a new archive destination. Restart GJC: no extension
+will be discovered there, and normal host prompts apply to all models. No auth,
+settings, session or project data is removed. Do not recursively delete a profile
+or automatically clean unknown/modified content.
 
-Activation uses the repository's upstream `isGpt62Model` matcher, which is
-broader than exact IDs: it recognizes Astra/Sol in model IDs and display names
-with namespaces, separators, dates, and qualifiers (for example
-`openai/gpt-6.2-astra`, `gpt62-astra`, or `GPT 6.2 Sol`) while rejecting
-lookalikes such as Luna, 6.1, or 6.20. The port remains additive-only: host
-prompt blocks stay byte-identical and one marked guidance block is appended.
-Non-targets are skipped; unknown model/session/tool contracts, contradictory
-roles, malformed prompts, or a preexisting marker are refused without rewriting
-content.
+For an update, review a new verified checkout outside discovery, archive the old
+one and install the new checkout explicitly. There is no automatic pull,
+overwrite, recovery command or legacy standalone launcher. Old standalone
+artifacts are not touched or migrated by this extension.
 
-On every turn, mandatory host routing, policy, approval gates, context, project
-and repository rules, specialist roles, and custom prompts prevail. The added
-guidance grants no authority and must not be treated as permission, a workflow
-activation, or a replacement system prompt.
+## Source fidelity, adaptations and omissions
 
-## Status, recovery, uninstall, and upgrades
+The source pin is `81fbf9dc3356390b7efdc4bb113deec710ddf9dd` in the preserved
+upstream history. `gjc/behavior.ts` uses the actual
+[`gpt62Body`](../prompts/models/gpt-6.2.ts), including its imported specialist and
+verification text from `shared-prompt.js`, rather than maintaining a shortened
+parallel prompt. The verbatim MIT notice remains in [`LICENSE`](LICENSE) and
+[`prompts/models/LICENSE`](../prompts/models/LICENSE).
 
-Use the source installer CLI for inspection and removal:
+The concrete [adaptation and omission inventory](prompt-adaptations.json) is
+maintained alongside the implementation.
+Model-specific request interpretation, end-to-end implementation, root-cause
+analysis, caller contracts, tests, failure recovery, compaction, visual checks,
+truthful evidence and final reporting remain source-derived. Host-specific
+routing/communication, tool naming and specialist completion follow actual GJC
+contracts. App-only wording is not selected without genuine surface metadata.
+OMP's surrounding transport/workflow scaffolding is not imported as a foreign
+execution engine. See the inventory and source for each exact adaptation and
+omission; none is a new tool, role, permission or workflow.
+
+## Verification
 
 ```bash
-bun gjc/install.ts status --root "$ROOT" --dry-run
-bun gjc/install.ts status --root "$ROOT"
-bun gjc/install.ts recover --root "$ROOT" --dry-run
-bun gjc/install.ts recover --root "$ROOT"
-bun gjc/install.ts uninstall --root "$ROOT" --dry-run
-bun gjc/install.ts uninstall --root "$ROOT"
+bun install --ignore-scripts
+bun run test:gjc
+bun run typecheck
+bun gjc/prepare-host.ts
+bun run test:gjc:host
 ```
 
-`status` reports an absent destination or validates an unchanged, known-owned
-installation. Uninstall is also harmless when already absent. If any owned file was modified or replaced, preserve it, report
-it, and inspect it; never force-delete unknown content. Uninstall removes only
-recognized owned artifacts.
+The last two commands obtain and run an **isolated test fixture** of the official
+Linux x64 0.22.3 release inside ignored `.gjc-native-fixture/`; they do not install,
+replace or launch the user's active GJC. The binary is pinned by SHA-256 before
+execution. Scratch profiles/workspaces and a deterministic loopback provider are
+new and isolated; no provider credentials or paid inference are used. Unit
+coverage is separate from real process/loader/provider-wire/tool execution
+assertions. The fixture emits assertion summaries, never raw system prompts,
+credentials, headers or private configuration. A local scripted response proves
+integration, not model obedience or quality.
 
-Operations, including runtime invocation, coordinate through one stable
-per-destination kernel lock. Competing operations refuse as busy rather than
-returning a stale success. Runtime descendants inherit the same lock; killing
-a launcher does not permit mutation while a surviving runtime still consumes
-the installation. The lock releases when its last holder exits. The empty private
-sibling lock file deliberately remains after uninstall so later operations
-cannot split coordination across different inodes. Do not delete it to bypass
-a busy result.
+The real-process scenarios exercise ordinary `--print` autoload with actual
+`write` → tool result → `read` → tool result → final model response for both
+Astra and Sol. A real `task` executor child returns its typed result through
+GJC's required `yield` completion tool and the parent's `subagent` await. The
+supported `--mode acp` process exercises four prompts in one live session:
+Astra → non-target → Sol → Sol, with guidance counts **1, 0, 1, 1**. Ordered hooks
+and provider requests verify unchanged host/project/custom blocks, unchanged tool
+contracts, and complete source-derived guidance rather than just a marker.
+Scratch workspaces have a nested Git root to fence project discovery from the
+real checkout. ACP uses native default tools and user-global fixture `AGENTS.md`
+instructions: that release rejects `--tools`, optional service flags and
+`--append-system-prompt` under ACP. Print separately verifies the append flag.
+Retired `--mode rpc` is not used or claimed as tested.
 
-A root-bound private sibling operation record precedes publication or removal.
-`status` reports `interrupted` even when an interrupted uninstall moved the root
-into quarantine. `recover --dry-run` validates ownership and every remaining
-sealed byte without mutation. Recovery completes a sealed publication or
-resumes removal of only unchanged known files, then removes its operation
-record. Repeating install/uninstall also recovers that destination's pending
-operation; `run` refuses until recovery finishes. Foreign changes, copied or
-malformed records, and ambiguous trees are preserved and refused, never
-force-deleted or accepted as absent.
+Interactive TUI rendering/keyboard behavior is not implied by CLI/SDK results.
+Consult the verification receipt for the exact normal CLI loading path, genuine
+child coverage, model switching, tool execution and any remaining limits.
 
-Upgrades are explicit: uninstall the unchanged owned installation, then perform
-a fresh install from the newly verified source commit. Never overwrite an
-existing installation silently, merge trees, or install over refused content.
+## Released host references
 
-Death before a complete build has an operation record can leave private
-unpublished scratch files, but never a partially published final root. Preserve
-unattributed or unknown scratch content; do not infer deletion authority from
-its filename. Do not write to shared profiles or unrelated directories.
-Re-run `status` and recovery dry run before retrying an interrupted operation.
+Official GJC tag `v0.22.3` resolves to
+`5389a2dd3af9391b597198d0b7b775888cb4958b`:
 
-## Common refusals
-
-- `gjc` version is not `0.22.2`: stop; install the exact supported host.
-- Missing normal `GJC_CODING_AGENT_DIR` or `openai-codex` auth: stop; do not copy
-  credentials or create an empty profile.
-- Dirty or unreviewed sources: stop, or use `--allow-dirty` only with explicit,
-  reviewed authorization for a local test.
-- Modified, unknown, extra, or symlinked installed content: preserve and
-  inspect; do not delete or overwrite it.
-- Manifest/hash mismatch or a target absent from the catalog: stop; do not
-  repair from an untrusted source.
-- Any request to publish, merge, deploy, change production, or start an
-  automatic workflow goes beyond this install contract.
+- [Public extension event/context/API types](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/packages/coding-agent/src/extensibility/extensions/types.ts)
+- [Extension loader and package entry resolution](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/packages/coding-agent/src/extensibility/extensions/loader.ts)
+- [Native package discovery helpers](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/packages/coding-agent/src/discovery/helpers.ts#L1217-L1335)
+- [Native user discovery](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/packages/coding-agent/src/discovery/builtin.ts)
+- [Released prompt builder](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/packages/coding-agent/src/system-prompt.ts)
+- [Customization authority](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/docs/customization.md)
+- [Constrained plugin bundle distinction](https://github.com/Yeachan-Heo/gajae-code/blob/v0.22.3/docs/gjc-plugins.md)
+- [Official release](https://github.com/Yeachan-Heo/gajae-code/releases/tag/v0.22.3)

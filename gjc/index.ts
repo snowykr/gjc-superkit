@@ -5,12 +5,19 @@
 import { isGpt62Model } from "../prompts/models/model-matchers.js";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 
-// Structural subset of the public GJC v0.22.2 extension API. No runtime SDK import:
+/** Exact GJC release whose public extension contract this extension targets. */
+export const SUPPORTED_GJC_VERSION = "0.22.3";
+
+// Structural subset of the public GJC v0.22.3 extension API. No runtime SDK import:
 // filesystem extensions must also load in the compiled CLI without node_modules.
 export interface BeforeAgentStartEvent {
   systemPrompt: string[];
 }
+export interface ExtensionUiContext {
+  notify(message: string, type?: "info" | "warning" | "error"): void;
+}
 export interface ExtensionContext {
+  ui?: ExtensionUiContext;
   model?: { id: string; name?: string };
   sessionMetadata?: {
     kind: "main" | "sub";
@@ -21,6 +28,7 @@ export interface ExtensionContext {
   getActiveTools(): string[];
 }
 export interface ExtensionAPI {
+  pi: { VERSION: string };
   on(
     event: "before_agent_start",
     handler: (event: BeforeAgentStartEvent, context: ExtensionContext) => { systemPrompt: string[] } | undefined,
@@ -52,6 +60,7 @@ export function selectBehavior(event: BeforeAgentStartEvent, ctx: ExtensionConte
   }
   if (!isGpt62Model(model)) return unchanged("skipped", "non-target-model");
 
+  // Read the live session classification for this invocation.
   const metadata = ctx.sessionMetadata;
   if (
     !metadata ||
@@ -80,7 +89,15 @@ export function selectBehavior(event: BeforeAgentStartEvent, ctx: ExtensionConte
   if (event.systemPrompt.some(block => block.includes(ADDITION_MARKER))) {
     return unchanged("refused", "preexisting-addition-marker");
   }
-  const tools = ctx.getActiveTools();
+
+  // A missing, throwing or malformed live tool view cannot silently become an
+  // empty tool list: that would misdescribe the host contract to the model.
+  let tools: unknown;
+  try {
+    tools = ctx.getActiveTools();
+  } catch {
+    return unchanged("refused", "unknown-tool-contract");
+  }
   if (!Array.isArray(tools) || !tools.every(tool => typeof tool === "string")) {
     return unchanged("refused", "unknown-tool-contract");
   }
@@ -91,9 +108,31 @@ export function selectBehavior(event: BeforeAgentStartEvent, ctx: ExtensionConte
   };
 }
 
+function refusalWarning(reason: string): string {
+  return `GJC Astra/Sol extension left this turn unchanged (${reason}).`;
+}
+
 export default function activate(gjc: ExtensionAPI): void {
+  // Admission happens before any handler registration so an incompatible host
+  // records a static load failure instead of running a partially bound extension.
+  const version = gjc.pi?.VERSION;
+  if (version !== SUPPORTED_GJC_VERSION) {
+    const found = typeof version === "string" ? version : "none";
+    throw new Error(`GJC Astra/Sol extension requires GJC ${SUPPORTED_GJC_VERSION}; found ${found}.`);
+  }
+
+  const warnedReasons = new Set<string>();
   gjc.on("before_agent_start", (event, ctx) => {
     const selection = selectBehavior(event, ctx);
-    return selection.status === "applied" ? { systemPrompt: selection.systemPrompt } : undefined;
+    if (selection.status === "applied") return { systemPrompt: selection.systemPrompt };
+    if (selection.status === "refused" && !warnedReasons.has(selection.reason)) {
+      warnedReasons.add(selection.reason);
+      try {
+        ctx.ui?.notify(refusalWarning(selection.reason), "warning");
+      } catch {
+        // A failing notification surface must not corrupt the host workflow.
+      }
+    }
+    return undefined;
   });
 }
