@@ -2,7 +2,7 @@
 
 English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
-Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [GJC standalone Astra/Sol port](gjc/AI-GUIDE.md). The GJC port is additive-only and currently supports no-tool questions and smoke checks, not interactive coding/TUI operation.
+Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [native Astra/Sol extension for GJC 0.22.3](gjc/AI-GUIDE.md). It loads in ordinary GJC coding sessions and composes the complete adapted model guidance with the host's unchanged prompt blocks; tools and sessions remain host-owned.
 
 The original model-specific prompts, code mode and SUPER workflows for [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) remain below. OMP retains control of tools, permissions and execution; its extension adapts working methods and adds planning, research and specialist skills.
 
@@ -80,9 +80,9 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 
 Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [session integration](index.ts), [native guidance](host-guidance.ts).
 
-## GJC 0.22.2 standalone port
+## GJC 0.22.3 native extension
 
-Separate from the OMP extension installation and workflows above, [`gjc/`](gjc/) contains an additive Astra/Sol adapter for GJC 0.22.2 on Linux/glibc. It atomically publishes a private dedicated standalone artifact and does not change normal OMP behavior, profiles, authentication, tools, or workflows. See the [GJC AI guide](gjc/AI-GUIDE.md) for authorization, verified-commit install, run, status, interrupted-operation recovery, and uninstall requirements.
+Separate from the OMP workflows above, [`gjc/`](gjc/) automatically selects the adapted Astra/Sol source prompt on each ordinary GJC turn. Install once through GJC's supported user-global extension discovery, then use `gjc` normally. There is no separate launcher, no second GJC installation, and no special prompt flag. Host/project/custom rules and actual coding tools are preserved. The model guidance is appended, not a claim to replace GJC's mandatory prompt. See the [GJC AI guide](gjc/AI-GUIDE.md) for reviewed installation, removal, provenance, exact adaptations and verification limits.
 
 ## Updates and tests
 

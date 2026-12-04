@@ -1,351 +1,349 @@
 import { describe, expect, test } from "bun:test";
-import { closeSync, fstatSync, openSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { withDestinationLock } from "./filesystem.ts";
-import {
-  CODEX_SMOKE_PROMPT,
-  codexPromptMode,
-  installedDestinationRoot,
-  runInstalledCodex,
-  validateCodexPrompt,
-} from "./host-check.ts";
+import { createHash } from "node:crypto";
+import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
+import { summarizeWire, validateWire } from "./host-check.ts";
 
-describe("Codex prompt validation", () => {
-  test("accepts an absent prompt for the supported two-turn smoke mode", () => {
-    expect(validateCodexPrompt(undefined)).toBeUndefined();
-    expect(codexPromptMode(undefined)).toEqual({ prompt: CODEX_SMOKE_PROMPT, turns: 2 });
-  });
+// Synthetic provider wire only: no real host text, profile, credential, or binary.
+const RUN_ID = "fixture-run";
+const MODEL = "fixture/gpt-6.2-astra";
+const HOST_MARKER = "<gajae-code-system-prompt>";
+const PROJECT_MARKER = "HOST_FIXTURE_PROJECT_MARKER_DO_NOT_TAMPER";
+const CUSTOM_MARKER = "HOST_FIXTURE_CUSTOM_PROMPT_PRESERVED";
+const CLOSE_MARKER = "</omp-superkit-gjc-astra-sol-additive-v1>";
+const CHILD_ASSIGNMENT = "HOST_FIXTURE_CHILD_ASSIGNMENT";
+const SCRATCH_WRITE = "HOST_CHECK_TOOL_WRITE_OK\n";
+const TOOL_NAMES = ["read", "write", "task", "subagent", "ask", "todo_write"] as const;
+const TOOL_SCHEMA = TOOL_NAMES.map(name => ({ type: "function", function: { name } }));
 
-  test("accepts a nonempty prompt unchanged so interior spacing is preserved", () => {
-    const prompt = "  Keep   this  prompt  exactly.  ";
-    expect(validateCodexPrompt(prompt)).toBe(prompt);
-    expect(codexPromptMode(prompt)).toEqual({ prompt, turns: 1 });
-  });
+type Run = Parameters<typeof summarizeWire>[0];
+type WireBody = Parameters<typeof summarizeWire>[1];
+type Observation = Parameters<typeof summarizeWire>[5][number];
+type ToolObservation = NonNullable<Parameters<typeof summarizeWire>[6]>[number];
+type WireCapture = ReturnType<typeof summarizeWire>;
+type ToolResult = { id: string; content?: string };
 
-  test.each(["", " ", "\t", "\n \t "])("refuses explicit %j prompt", prompt => {
-    expect(() => validateCodexPrompt(prompt)).toThrow("explicit empty or whitespace-only --prompt");
-    expect(() => codexPromptMode(prompt)).toThrow("explicit empty or whitespace-only --prompt");
-  });
-});
-
-describe("runInstalledCodex prompt gate", () => {
-  test("rejects an explicit empty prompt before SDK auth resolution", async () => {
-    let authCalls = 0;
-    const sdk = {
-      VERSION: "0.22.2",
-      discoverAuthStorage: async () => {
-        authCalls += 1;
-        throw new Error("auth resolver must not run");
-      },
-    };
-    await expect(
-      runInstalledCodex(sdk as never, {
-        receipt: "/tmp/unused-receipt.json",
-        authProfile: "/tmp/unused-auth-profile",
-        artifact: "/tmp/unused-artifact.js",
-        modelId: "gpt-6.2-astra",
-        prompt: "",
-        lockFd: 0,
-      }),
-    ).rejects.toThrow("explicit empty or whitespace-only --prompt");
-    expect(authCalls).toBe(0);
-  });
-});
-
-describe("host-check CLI prompt gate", () => {
-  test("a real child with an explicit empty argument fails before auth/artifact/provider work", async () => {
-    const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "host-check.ts"), "--codex", "gpt-6.2-astra", ""],
-      {
-        cwd: import.meta.dir,
-        env: { PATH: process.env.PATH ?? "" },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const timer = setTimeout(() => child.kill(), 15000);
-    const [stdout, stderr, exit] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    clearTimeout(timer);
-    expect(exit).not.toBe(0);
-    expect(stdout).toBe("");
-    expect(stderr).toContain("explicit empty or whitespace-only --prompt");
-    expect(stderr).not.toContain("authorized GJC environment");
-    expect(stderr).not.toContain("OMP_SUPERKIT_INSTALLED_ENTRY");
-    expect(stderr).not.toContain("Installed adapter entry missing");
-  });
-});
-
-interface Installation {
-  root: string;
-  artifact: string;
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
 }
 
-/** A real private installation tree whose root is a valid lock destination. */
-async function installation(): Promise<Installation> {
-  const root = await mkdtemp(join(tmpdir(), "superkit-lock-"));
-  await mkdir(join(root, "adapter"), { mode: 0o700 });
-  const artifact = join(root, "adapter", "index.js");
-  await writeFile(artifact, "export default () => {};\n", { mode: 0o600 });
-  return { root, artifact };
-}
-
-/** Official resolver fake: proves admission only by being reached, then fails opaquely. */
-function officialAuthFailure(counter: { calls: number }) {
+function makeRun(overrides: Partial<Run> = {}): Run {
   return {
-    VERSION: "0.22.2",
-    async discoverAuthStorage(selected: string) {
-      expect(selected).toBe("/operator-selected-profile");
-      counter.calls += 1;
-      throw new Error("PRIVATE_AUTH_DETAIL PRIVATE_ACCOUNT_DETAIL");
-    },
-  } as unknown as Parameters<typeof runInstalledCodex>[0];
+    label: "fixture",
+    runId: RUN_ID,
+    model: MODEL,
+    mode: "tool",
+    target: true,
+    scratchPath: "/fixture/scratch.txt",
+    started: true,
+    mainRequests: 0,
+    childRequests: 0,
+    taskId: null,
+    taskIdFound: false,
+    childFinalSeenInParent: false,
+    issuedToolCalls: ["write", "read"],
+    ...overrides,
+  };
 }
 
-describe("installed destination derivation", () => {
-  test("maps only an exact absolute <root>/adapter/index.js entry", () => {
-    const root = join(tmpdir(), "superkit-derived-root");
-    expect(installedDestinationRoot(join(root, "adapter", "index.js"))).toBe(root);
-    for (const invalid of [
-      "adapter/index.js",
-      `${root}/adapter/../adapter/index.js`,
-      join(root, "adapter", "other.js"),
-      join(root, "index.js"),
-      "/adapter/index.js",
-    ]) {
-      expect(() => installedDestinationRoot(invalid)).toThrow("Installed adapter entry");
-    }
-  });
+function makeObservation(kind: "main" | "sub", overrides: Partial<Observation> = {}): Observation {
+  const subagent = kind === "sub";
+  return {
+    runId: RUN_ID,
+    stage: "after",
+    modelId: MODEL,
+    modelName: "fixture-model",
+    kind,
+    taskDepth: subagent ? 1 : 0,
+    hasParentTaskPrefix: subagent,
+    hasCurrentAgentType: subagent,
+    currentAgentType: subagent ? "executor" : null,
+    tools: [...TOOL_NAMES],
+    hashes: [sha256(buildBehavior(subagent, TOOL_NAMES))],
+    additions: 1,
+    version: "0.22.3",
+    ...overrides,
+  };
+}
+
+function baselineSystem(): string {
+  return [HOST_MARKER, PROJECT_MARKER, CUSTOM_MARKER, CUSTOM_MARKER].join("\n");
+}
+
+function bodyWith(options: {
+  system?: string;
+  developer?: string;
+  user?: string;
+  toolResults?: readonly ToolResult[];
+} = {}): WireBody {
+  const messages: Array<Record<string, unknown>> = [
+    { role: "system", content: options.system ?? baselineSystem() },
+  ];
+  if (options.developer !== undefined) messages.push({ role: "developer", content: options.developer });
+  messages.push({ role: "user", content: options.user ?? "fixture user prompt" });
+  for (const result of options.toolResults ?? []) {
+    messages.push({ role: "tool", tool_call_id: result.id, content: result.content ?? "" });
+  }
+  return { model: MODEL, stream: true, messages, tools: TOOL_SCHEMA };
+}
+
+function writeResult(content = SCRATCH_WRITE): ToolResult {
+  return { id: `${RUN_ID}-write`, content };
+}
+
+function readResult(content = SCRATCH_WRITE): ToolResult {
+  return { id: `${RUN_ID}-read`, content };
+}
+
+function toolObservation(toolName: "write" | "read", overrides: Partial<ToolObservation> = {}): ToolObservation {
+  return {
+    runId: RUN_ID,
+    toolCallId: `${RUN_ID}-${toolName}`,
+    toolName,
+    isError: false,
+    textHash: sha256(SCRATCH_WRITE),
+    hasExpectedText: true,
+    ...overrides,
+  };
+}
+
+function summarize(options: {
+  run?: Run;
+  role?: "main" | "child";
+  body?: WireBody;
+  userText?: string;
+  observations?: readonly Observation[];
+  toolObservations?: readonly ToolObservation[];
+} = {}): WireCapture {
+  const run = options.run ?? makeRun();
+  const role = options.role ?? "main";
+  return summarizeWire(
+    run,
+    options.body ?? bodyWith(),
+    role,
+    "/v1/chat/completions",
+    options.userText ?? "fixture user prompt",
+    options.observations ?? [makeObservation(role === "child" ? "sub" : "main")],
+    options.toolObservations ?? [],
+  );
+}
+
+function rejectionStage(run: Run, captures: readonly WireCapture[]): string {
+  try {
+    validateWire(run, captures);
+  } catch (error) {
+    const stage = (error as { stage?: unknown }).stage;
+    return typeof stage === "string" ? stage : "unknown";
+  }
+  throw new Error("validateWire accepted invalid captures");
+}
+
+const MAIN_EXPECTED = buildBehavior(false, TOOL_NAMES);
+const SUB_EXPECTED = buildBehavior(true, TOOL_NAMES);
+const MAIN_OBSERVATION = makeObservation("main");
+const OLDER_MAIN_OBSERVATION = makeObservation("main", {
+  tools: [],
+  hashes: [sha256(buildBehavior(false, []))],
 });
 
-describe("runInstalledCodex destination lifetime lock", () => {
-  test("a genuinely held descriptor admits official auth and stays open through cleanup", async () => {
-    const { root, artifact } = await installation();
-    const receipt = join(root, "receipt.json");
-    try {
-      await withDestinationLock(root, "install", async lockFd => {
-        expect(typeof lockFd).toBe("number");
-        const before = fstatSync(lockFd!);
-        const counter = { calls: 0 };
-        await runInstalledCodex(officialAuthFailure(counter), {
-          receipt,
-          authProfile: "/operator-selected-profile",
-          artifact,
-          modelId: "gpt-6.2-sol",
-          lockFd,
-        });
-        // A closed borrowed descriptor would throw EBADF here.
-        const after = fstatSync(lockFd!);
-        expect({ dev: after.dev, ino: after.ino }).toEqual({ dev: before.dev, ino: before.ino });
-        const raw = await readFile(receipt, "utf8");
-        expect(counter.calls).toBe(1);
-        expect(JSON.parse(raw).stage).toBe("official-auth-resolution");
-        expect(raw).not.toMatch(/PRIVATE|operator-selected-profile/);
-      });
-    } finally {
-      await rm(root, { recursive: true });
+describe("summarizeWire measures the received wire", () => {
+  test("exact main wire correlates real write/read results and passes the real validator", () => {
+    const run = makeRun();
+    const observations = [OLDER_MAIN_OBSERVATION, MAIN_OBSERVATION];
+    const toolObservations = [toolObservation("write"), toolObservation("read")];
+    const bodies = [
+      bodyWith({ system: `${baselineSystem()}\n\n${MAIN_EXPECTED}` }),
+      bodyWith({ system: `${baselineSystem()}\n\n${MAIN_EXPECTED}`, toolResults: [writeResult()] }),
+      bodyWith({ system: `${baselineSystem()}\n\n${MAIN_EXPECTED}`, toolResults: [writeResult(), readResult()] }),
+    ];
+    const captures = bodies.map(body => summarize({ run, body, observations, toolObservations }));
+
+    expect(captures.map(capture => capture.toolResultCount)).toEqual([0, 1, 2]);
+    expect(captures.every(capture => capture.completeGuidance)).toBe(true);
+    expect(captures[1]?.writeResultVerified).toBe(true);
+    expect(captures[2]?.writeResultVerified).toBe(true);
+    expect(captures[2]?.readResultVerified).toBe(true);
+    expect(() => validateWire(run, captures)).not.toThrow();
+  });
+
+  test("exact sub wire uses the developer marked block and passes the real validator", () => {
+    const run = makeRun({
+      mode: "child",
+      issuedToolCalls: ["task", "subagent"],
+      taskIdFound: true,
+      childFinalSeenInParent: true,
+    });
+    const observations = [MAIN_OBSERVATION, makeObservation("sub")];
+    const main = bodyWith({ system: `${baselineSystem()}\n\n${MAIN_EXPECTED}` });
+    const child = bodyWith({
+      developer: SUB_EXPECTED,
+      user: `Task ${CHILD_ASSIGNMENT}`,
+    });
+    const captures = [
+      summarize({ run, body: main, observations }),
+      summarize({ run, body: main, observations }),
+      summarize({ run, body: main, observations }),
+      summarize({
+        run,
+        role: "child",
+        body: child,
+        userText: `Task ${CHILD_ASSIGNMENT}`,
+        observations,
+      }),
+    ];
+
+    expect(captures[3]?.completeGuidance).toBe(true);
+    expect(captures[3]?.userHasChildAssignment).toBe(true);
+    expect(() => validateWire(run, captures)).not.toThrow();
+  });
+
+  test("a non-target run stays valid without an addition", () => {
+    const run = makeRun({ mode: "final", target: false });
+    const capture = summarize({ run, body: bodyWith(), observations: [MAIN_OBSERVATION] });
+
+    expect(capture.additionCount).toBe(0);
+    expect(capture.completeGuidance).toBe(false);
+    expect(() => validateWire(run, [capture])).not.toThrow();
+  });
+
+  test("an intact observer hash cannot mask a marker-only, altered, truncated, wrong-role, duplicated, or unterminated payload", () => {
+    const run = makeRun();
+    expect(MAIN_OBSERVATION.hashes).toContain(sha256(MAIN_EXPECTED));
+    const cases: Array<{ name: string; body: WireBody; stage: string }> = [
+      {
+        name: "marker-only",
+        body: bodyWith({ developer: `${ADDITION_MARKER}\n\n${CLOSE_MARKER}` }),
+        stage: "wire-guidance",
+      },
+      {
+        name: "altered body",
+        body: bodyWith({
+          developer: `${MAIN_EXPECTED.slice(0, -CLOSE_MARKER.length)}altered${CLOSE_MARKER}`,
+        }),
+        stage: "wire-guidance",
+      },
+      {
+        name: "truncated with both markers",
+        body: bodyWith({ developer: `${MAIN_EXPECTED.slice(0, 400)}\n\n${CLOSE_MARKER}` }),
+        stage: "wire-guidance",
+      },
+      {
+        name: "wrong message role",
+        body: bodyWith({ user: MAIN_EXPECTED }),
+        stage: "wire-marker",
+      },
+      {
+        name: "wrong agent role body",
+        body: bodyWith({ developer: SUB_EXPECTED }),
+        stage: "wire-guidance",
+      },
+      {
+        name: "duplicate payload",
+        body: bodyWith({ developer: `${MAIN_EXPECTED}\n\n${MAIN_EXPECTED}` }),
+        stage: "wire-marker",
+      },
+      {
+        name: "missing closer",
+        body: bodyWith({ developer: MAIN_EXPECTED.replace(CLOSE_MARKER, "") }),
+        stage: "wire-addition",
+      },
+    ];
+
+    for (const entry of cases) {
+      const capture = summarize({ run, body: entry.body, observations: [MAIN_OBSERVATION] });
+      expect(capture.completeGuidance, entry.name).toBe(false);
+      expect(rejectionStage(run, [capture]), entry.name).toBe(entry.stage);
     }
   });
 
-  test("a missing descriptor fails closed before any auth call", async () => {
-    const { root, artifact } = await installation();
-    const receipt = join(root, "receipt.json");
-    try {
-      const counter = { calls: 0 };
-      await runInstalledCodex(officialAuthFailure(counter), {
-        receipt,
-        authProfile: "/operator-selected-profile",
-        artifact,
-        modelId: "gpt-6.2-sol",
-      });
-      const result = JSON.parse(await readFile(receipt, "utf8"));
-      expect(counter.calls).toBe(0);
-      expect(result.stage).toBe("destination-lifetime-lock");
-      expect(result.actualInference).toBe(false);
-      expect(result.cleanupSucceeded).toBe(true);
-      expect(result.turns).toEqual([]);
-    } finally {
-      await rm(root, { recursive: true });
-    }
+  test("exact wire text still requires the observer to record its block hash", () => {
+    const run = makeRun();
+    const observation = makeObservation("main", { hashes: [] });
+    const capture = summarize({
+      run,
+      body: bodyWith({ developer: MAIN_EXPECTED }),
+      observations: [observation],
+    });
+
+    expect(capture.completeGuidance).toBe(false);
+    expect(rejectionStage(run, [capture])).toBe("wire-guidance");
   });
 
-  test("a descriptor held for a different destination fails closed without being closed", async () => {
-    const first = await installation();
-    const second = await installation();
-    const receipt = join(second.root, "receipt.json");
-    try {
-      await withDestinationLock(first.root, "install", async firstLock => {
-        await withDestinationLock(second.root, "install", async secondLock => {
-          const borrowed = fstatSync(firstLock!);
-          expect(borrowed.ino).not.toBe(fstatSync(secondLock!).ino);
-          const counter = { calls: 0 };
-          await runInstalledCodex(officialAuthFailure(counter), {
-            receipt,
-            authProfile: "/operator-selected-profile",
-            artifact: second.artifact,
-            modelId: "gpt-6.2-sol",
-            lockFd: firstLock,
-          });
-          expect(counter.calls).toBe(0);
-          expect(fstatSync(firstLock!).ino).toBe(borrowed.ino);
-          expect(JSON.parse(await readFile(receipt, "utf8")).stage).toBe("destination-lifetime-lock");
-        });
-      });
-    } finally {
-      await rm(first.root, { recursive: true });
-      await rm(second.root, { recursive: true });
-    }
-  });
+  test("read success needs the correlated result text and the native error flag, not wire extras", () => {
+    const run = makeRun();
+    const observations = [MAIN_OBSERVATION];
+    const standard = [toolObservation("write"), toolObservation("read")];
+    const capturesFor = (turn2: readonly ToolResult[], toolObservations: readonly ToolObservation[] = standard): WireCapture[] => [
+      summarize({ run, body: bodyWith({ developer: MAIN_EXPECTED }), observations, toolObservations }),
+      summarize({
+        run,
+        body: bodyWith({ developer: MAIN_EXPECTED, toolResults: [writeResult()] }),
+        observations,
+        toolObservations,
+      }),
+      summarize({
+        run,
+        body: bodyWith({ developer: MAIN_EXPECTED, toolResults: turn2 }),
+        observations,
+        toolObservations,
+      }),
+    ];
 
-  test("a descriptor that is not the destination lock fails closed", async () => {
-    const { root, artifact } = await installation();
-    const receipt = join(root, "receipt.json");
-    try {
-      await withDestinationLock(root, "install", async () => {
-        const borrowed = openSync(artifact, "r");
-        try {
-          const counter = { calls: 0 };
-          await runInstalledCodex(officialAuthFailure(counter), {
-            receipt,
-            authProfile: "/operator-selected-profile",
-            artifact,
-            modelId: "gpt-6.2-sol",
-            lockFd: borrowed,
-          });
-          expect(counter.calls).toBe(0);
-          expect(JSON.parse(await readFile(receipt, "utf8")).stage).toBe("destination-lifetime-lock");
-        } finally {
-          closeSync(borrowed);
-        }
-      });
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
+    const errorBody = bodyWith({ developer: MAIN_EXPECTED, toolResults: [writeResult(), readResult()] });
+    const wireRead = (errorBody.messages as Array<Record<string, unknown>>).at(-1);
+    expect(wireRead && "isError" in wireRead).toBe(false);
 
-  test("a non-exact artifact path is refused before lock admission or auth", async () => {
-    const { root, artifact } = await installation();
-    try {
-      await withDestinationLock(root, "install", async lockFd => {
-        const invalidPaths = [
-          "adapter/index.js",
-          `${root}/adapter/../adapter/index.js`,
-          join(root, "adapter", "other.js"),
-          join(root, "index.js"),
-        ];
-        for (const [index, invalid] of invalidPaths.entries()) {
-          const receipt = join(root, `invalid-${index}.json`);
-          const counter = { calls: 0 };
-          await runInstalledCodex(officialAuthFailure(counter), {
-            receipt,
-            authProfile: "/operator-selected-profile",
-            artifact: invalid,
-            modelId: "gpt-6.2-sol",
-            lockFd,
-          });
-          expect(counter.calls).toBe(0);
-          const result = JSON.parse(await readFile(receipt, "utf8"));
-          expect(result.stage).toBe("destination-lifetime-lock");
-          expect(result.actualInference).toBe(false);
-        }
-      });
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-});
+    const cases: Array<{
+      name: string;
+      turn2: readonly ToolResult[];
+      toolObservations?: readonly ToolObservation[];
+    }> = [
+      {
+        name: "native error status",
+        turn2: [writeResult(), readResult()],
+        toolObservations: [toolObservation("write"), toolObservation("read", { isError: true })],
+      },
+      {
+        name: "missing result",
+        turn2: [writeResult(), { id: `${RUN_ID}-other`, content: SCRATCH_WRITE }],
+      },
+      {
+        name: "wrong call id",
+        turn2: [writeResult(), { id: `${RUN_ID}-read-other`, content: SCRATCH_WRITE }],
+      },
+      {
+        name: "duplicate result",
+        turn2: [readResult(), readResult()],
+      },
+      {
+        name: "empty text",
+        turn2: [writeResult(), readResult("")],
+      },
+      {
+        name: "wrong content even with matching event hash and positive metadata",
+        turn2: [writeResult(), readResult("HOST_CHECK_OTHER\n")],
+        toolObservations: [toolObservation("write"), toolObservation("read", { textHash: sha256("HOST_CHECK_OTHER\n"), hasExpectedText: true })],
+      },
+      {
+        name: "altered wire versus genuine event hash",
+        turn2: [writeResult(), readResult()],
+        toolObservations: [toolObservation("write"), toolObservation("read", { textHash: sha256("other") })],
+      },
+      {
+        name: "missing event metadata",
+        turn2: [writeResult(), readResult()],
+        toolObservations: [toolObservation("write")],
+      },
+      {
+        name: "wrong event tool name",
+        turn2: [writeResult(), readResult()],
+        toolObservations: [toolObservation("write"), toolObservation("read", { toolName: "write" })],
+      },
+    ];
 
-describe("host-check CLI destination lifetime lock", () => {
-  test("a worker is not spawned without the inherited matching descriptor", async () => {
-    const { root, artifact } = await installation();
-    const bin = join(root, "bin");
-    const marker = join(root, "worker-started");
-    await mkdir(bin, { mode: 0o700 });
-    await writeFile(join(bin, "gjc"), `#!/bin/sh\nprintf '%s\\n' "$*" > "${marker}"\nexit 0\n`, { mode: 0o700 });
-    try {
-      const child = Bun.spawn(
-        [process.execPath, join(import.meta.dir, "host-check.ts"), "--codex", "gpt-6.2-astra"],
-        {
-          cwd: import.meta.dir,
-          env: {
-            PATH: `${bin}:${process.env.PATH ?? ""}`,
-            GJC_CODING_AGENT_DIR: join(root, "auth-profile"),
-            OMP_SUPERKIT_INSTALLED_ENTRY: artifact,
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
-      const timer = setTimeout(() => child.kill(), 15000);
-      const [stdout, stderr, exit] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      clearTimeout(timer);
-      expect(exit).not.toBe(0);
-      expect(stdout).toBe("");
-      expect(stderr).toContain("Missing or mismatched destination lifetime lock");
-      expect(await Bun.file(marker).exists()).toBe(false);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-
-  test("the launcher explicitly hands the verified lock OFD to the spawned worker", async () => {
-    const { root, artifact } = await installation();
-    const bin = join(root, "bin");
-    const identity = join(root, "worker-stdin");
-    const argv = join(root, "worker-argv");
-    await mkdir(bin, { mode: 0o700 });
-    await writeFile(
-      join(bin, "gjc"),
-      `#!/bin/sh\nstat -Lc '%d:%i' /proc/self/fd/0 > "${identity}"\nflock -n 0 -c true\necho "locked=$?" >> "${identity}"\nprintf '%s\\n' "$@" > "${argv}"\nexit 0\n`,
-      { mode: 0o700 },
-    );
-    try {
-      await withDestinationLock(root, "install", async lockFd => {
-        const expected = fstatSync(lockFd!);
-        const child = Bun.spawn(
-          [process.execPath, join(import.meta.dir, "host-check.ts"), "--codex", "gpt-6.2-astra"],
-          {
-            cwd: import.meta.dir,
-            env: {
-              PATH: `${bin}:${process.env.PATH ?? ""}`,
-              GJC_CODING_AGENT_DIR: join(root, "auth-profile"),
-              OMP_SUPERKIT_INSTALLED_ENTRY: artifact,
-            },
-            stdin: lockFd,
-            stdout: "pipe",
-            stderr: "pipe",
-          },
-        );
-        const timer = setTimeout(() => child.kill(), 15000);
-        const [stdout, stderr, exit] = await Promise.all([
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-          child.exited,
-        ]);
-        clearTimeout(timer);
-        // The fake worker produced no receipt, so the launcher must refuse...
-        expect(exit).not.toBe(0);
-        expect(stdout).toBe("");
-        expect(stderr).toContain("did not return evidence");
-        // ...but only after inheriting the exact held lock on stdin.
-        const [recordedIdentity, lockState] = (await readFile(identity, "utf8")).trim().split("\n");
-        expect(recordedIdentity).toBe(`${expected.dev}:${expected.ino}`);
-        expect(lockState).toBe("locked=0");
-        expect(await readFile(argv, "utf8")).toContain("openai-codex/gpt-6.2-astra");
-        // The launcher retained its borrowed descriptor while the worker ran.
-        expect(fstatSync(lockFd!).ino).toBe(expected.ino);
-      });
-    } finally {
-      await rm(root, { recursive: true });
+    for (const entry of cases) {
+      const captures = capturesFor(entry.turn2, entry.toolObservations);
+      expect(captures[2]?.readResultVerified, entry.name).toBe(false);
+      expect(rejectionStage(run, captures), entry.name).toBe("wire-tool-result");
     }
   });
 });

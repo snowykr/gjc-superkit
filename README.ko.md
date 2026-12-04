@@ -1,6 +1,8 @@
-# omp-superkit
+# gjc-superkit
 
 [English](README.md) | 한국어 | [简体中文](README.zh-CN.md)
+
+[GJC 0.22.3 native Astra/Sol extension: installation, scope and verification](gjc/AI-GUIDE.md). The OMP instructions below remain separate.
 
 [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi)용 모델 프롬프트·코드모드·SUPER 워크플로 확장입니다. 도구·권한·실행은 OMP가 관리하고, 확장은 모델별 작업 방식과 계획·리서치·전문 스킬을 제공합니다.
 
@@ -9,9 +11,9 @@
 Git·Bun·OMP가 설치된 환경에서 실행합니다.
 
 ```bash
-git clone --recurse-submodules https://github.com/dbc-hbin/omp-superkit.git
-bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
-omp -e ./omp-superkit
+git clone --recurse-submodules https://github.com/snowykr/gjc-superkit.git
+bun ./gjc-superkit/upstream/materialize-frontend-refs.mjs
+omp -e ./gjc-superkit
 ```
 
 대화형 TUI에서 `/super <작업>` 또는 `super <작업>`을 입력하면 SUPER가 활성화됩니다. 자동 이어가기가 멈춰 있지 않고 유지할 기존 목표가 없으면 OMP 네이티브 목표도 시작합니다. 일시정지·예산 제한 상태를 포함해 기존 목표는 유지합니다. RPC 클라이언트는 네이티브 목표를 별도로 생성해야 합니다.
