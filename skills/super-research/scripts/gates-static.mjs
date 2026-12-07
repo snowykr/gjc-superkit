@@ -149,7 +149,7 @@ function buildContext(doc, options) {
  * @param {object} doc parseHtml(...) result
  * @param {{ palette?: Set<string>, lineageMode?: "inline"|"section", requireSections?: (RegExp|string)[],
  *   baseDir?: string, fs?: { statSync(path: string): { size: number } }, closingPattern?: RegExp|string }} options
- * @returns {{ defects: object[], gatesRun: string[], gatesSkipped: string[] }}
+ * @returns {{ defects: { code: string, severity: string, selector: string, line: number, message: string, hint: string }[], gatesRun: string[], gatesSkipped: string[] }}
  */
 export function checkStatic(doc, options = {}) {
 	const ctx = buildContext(doc, options)

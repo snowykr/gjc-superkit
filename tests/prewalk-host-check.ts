@@ -3,7 +3,8 @@ import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { renderPreset } from "../presets";
+import { renderPreset } from "../src/request/presets";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { provider, sourceModel, targetModel } from "./fixtures/prewalk-provider";
 import type { Observation } from "./fixtures/prewalk-provider";
 
@@ -14,9 +15,11 @@ let turn: Turn | undefined;
 const server = Bun.serve({
   hostname: "127.0.0.1", port: 0,
   async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (request.method === "GET") return loopbackModelCatalog(pathname, [sourceModel, targetModel]);
     const body: unknown = await request.json();
     assert(turn, "provider traffic must belong to an active turn");
-    if (new URL(request.url).pathname === "/observe") {
+    if (pathname === "/observe") {
       assert(typeof body === "object" && body !== null && "prompt" in body && typeof body.prompt === "string" &&
         "enabled" in body && "auto" in body && "enabledSource" in body && typeof body.enabledSource === "string" &&
         "autoSource" in body && typeof body.autoSource === "string");
@@ -192,7 +195,7 @@ try {
     assert.equal(restored.calls.some(call => call.model === targetModel), seed === "runtime");
   }
   for (const prompt of [
-    "Refactor the parser.", "/refactor the parser",
+    "Refactor the parser.", "/superstack Refactor the parser.",
     "/super-graph Fix the login failure.",
     "Implement the fix without changes to the public API.",
     "Fix login. Do not modify unrelated files.",
@@ -206,7 +209,7 @@ try {
     assert.equal(execution.observations[0]?.enabled, true);
     assert(execution.calls.some(call => call.model === targetModel), `implementation must restore prewalk: ${prompt}`);
   }
-  for (const prompt of ["/super-run Do not modify any files yet.", "/refactor Do not implement for now."]) {
+  for (const prompt of ["/super-run Do not modify any files yet.", "/superstack Refactor the parser. Do not implement for now."]) {
     const [waiting, continuation, execution] = await run([
       { prompt }, { prompt: "continue" }, { prompt: "Fix the implementation now.", artifact: "after-wait.txt" },
     ]);

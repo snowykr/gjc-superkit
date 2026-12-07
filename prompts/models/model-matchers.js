@@ -109,11 +109,11 @@ function hasGlm52Signal(value) {
 export function isGlm52Model(model) {
   return hasGlm52Signal(model.id) || model.name !== undefined && hasGlm52Signal(model.name);
 }
-function hasGlm53Signal(value) {
-  return /(?:^|[/@._-])glm(?:[._-]|p)5(?:[._-]|p)3(?:$|[/@._:-])/.test(normalizeModelId(value));
+function hasGlm53PresetSignal(value) {
+  return /(?:^|[/@._-])glm(?:[._-]|p)5(?:[._-]|p)[34](?:$|[/@._:-])/.test(normalizeModelId(value));
 }
-export function isGlm53Model(model) {
-  return hasGlm53Signal(model.id) || model.name !== undefined && hasGlm53Signal(model.name);
+export function usesGlm53Preset(model) {
+  return hasGlm53PresetSignal(model.id) || model.name !== undefined && hasGlm53PresetSignal(model.name);
 }
 function hasGrok45Signal(value) {
   return /(?:^|[/@:._-])grok(?:[._-]|p)?4(?:[._-]|p)?5(?:$|[/@._:-])/.test(normalizeModelId(value));

@@ -1,6 +1,7 @@
 ---
 name: super
 description: "Explicit SUPER mode activation with OMP-native goal ownership and optional durable workflow state."
+disable-model-invocation: true
 ---
 
 <ultrawork-mode>
@@ -31,6 +32,6 @@ Explicit durable workflows keep their own state instead of adding a competing na
 
 Read a specialised skill only when that workflow is requested or its specific artifact contract is needed. Bare SUPER does not select any of them. The selected workflow owns its artifacts and continuation. Shared loop-format state does not switch standalone research into loop execution. Resume existing state rather than creating another record of the same objective. Child assignments do not inherit SUPER activation or ownership of the parent workflow.
 
-Load `skill://browser` for page interaction, `skill://ultimate-browsing` for blocked/incomplete sources, or `skill://computer-use` for native GUI work. Follow that skill's routing, authorization and evidence contract; pass applicable references explicitly to workers rather than assuming inheritance.
+Load `skill://browser` for page interaction and `skill://browser/references/source-evidence.md` for blocked, incomplete, historical or platform-specific sources. Native GUI work follows `help://eval/computer`. Pass applicable references explicitly to workers rather than assuming they inherit access or evidence requirements.
 
 </ultrawork-mode>

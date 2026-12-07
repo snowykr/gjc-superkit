@@ -1,0 +1,354 @@
+diff --git a/packages/agent/src/agent-loop.ts b/packages/agent/src/agent-loop.ts
+index b9784c36..f4167ef6 100644
+--- a/packages/agent/src/agent-loop.ts
++++ b/packages/agent/src/agent-loop.ts
+@@ -678,6 +678,7 @@ export function agentLoop(
+ 	config: AgentLoopConfig,
+ 	signal?: AbortSignal,
+ 	streamFn?: StreamFn,
++	admitPrompt?: () => boolean,
+ ): EventStream<AgentEvent, AgentMessage[]> {
+ 	const stream = createAgentStream();
+
+@@ -694,7 +695,7 @@ export function agentLoop(
+
+ 			stream.push({ type: "agent_start" });
+
+-			await runLoop(currentContext, newMessages, config, signal, stream, streamFn, prompts);
++			await runLoop(currentContext, newMessages, config, signal, stream, streamFn, prompts, admitPrompt);
+ 		} catch (err) {
+ 			stream.fail(err);
+ 		}
+@@ -1188,6 +1189,7 @@ async function runLoop(
+ 	stream: EventStream<AgentEvent, AgentMessage[]>,
+ 	streamFn?: StreamFn,
+ 	initialMessages: AgentMessage[] = [],
++	admitPrompt?: () => boolean,
+ ): Promise<void> {
+ 	const telemetry = resolveTelemetry(config.telemetry, config.sessionId);
+ 	const invokeAgentSpan = startInvokeAgentSpan(telemetry, config.model);
+@@ -1206,6 +1208,7 @@ async function runLoop(
+ 				stepCounter,
+ 				initialMessages,
+ 				streamFn,
++				admitPrompt,
+ 			),
+ 		);
+ 	} catch (err) {
+@@ -1309,6 +1312,7 @@ async function runLoopBody(
+ 	stepCounter: StepCounter,
+ 	initialMessages: AgentMessage[],
+ 	streamFn?: StreamFn,
++	admitPrompt?: () => boolean,
+ ): Promise<void> {
+ 	let deadlineTimer: Timer | undefined;
+ 	if (config.deadline !== undefined) {
+@@ -1365,9 +1369,10 @@ async function runLoopBody(
+ 		}
+ 		// Check for steering messages at start (user may have typed while waiting).
+ 		// Skip when the run is already externally aborted — dequeuing would strand
+-		// the messages in a run that is about to die.
++		// the messages in a run that is about to die. A guarded prompt also cannot
++		// claim another submission before it can prove it owns a request.
+ 		try {
+-			pendingMessages = signal?.aborted ? [] : (await config.getSteeringMessages?.(signal)) || [];
++			pendingMessages = signal?.aborted || admitPrompt ? [] : (await config.getSteeringMessages?.(signal)) || [];
+ 			deliveryLaps.lap("steeringMs");
+ 		} catch (error) {
+ 			if (signal?.aborted && (await endAbortedBeforeModel(messagesToEmit, false))) return;
+@@ -1543,8 +1548,13 @@ async function runLoopBody(
+ 				if (config.beforeModelCall && signal?.aborted) {
+ 					gateResult = { stop: true };
+ 				}
+-				if (gateResult?.stop) {
+-					if (gateResult.reason) {
++				// Guard only this prompt's first request, after all awaited context and
++				// native policy hooks. After admission, provider setup and later turns
++				// belong to the ordinary loop.
++				const refusedPrompt = admitPrompt !== undefined && (gateResult?.stop || !admitPrompt());
++				admitPrompt = undefined;
++				if (refusedPrompt || gateResult?.stop) {
++					if (gateResult?.reason) {
+ 						logger.debug("Agent loop stopped before the model call", { reason: gateResult.reason });
+ 					}
+ 					if (!turnOpen && !signal?.aborted) {
+@@ -1557,9 +1567,14 @@ async function runLoopBody(
+ 							throw error;
+ 						}
+ 					}
++					if (refusedPrompt) {
++						preserveSoftRequirementState = !signal?.aborted;
++						endAgentStream(stream, [], telemetry, stepCounter.count);
++						return;
++					}
+ 					emitInputMessages(stream, turnMessages);
+ 					if (turnOpen) {
+-						const stopMessage = createGateStopMessage(preparedProviderCall.model, gateResult.reason);
++						const stopMessage = createGateStopMessage(preparedProviderCall.model, gateResult?.reason);
+ 						currentContext.messages.push(stopMessage);
+ 						newMessages.push(stopMessage);
+ 						stream.push({ type: "message_start", message: stopMessage });
+diff --git a/packages/agent/src/agent.ts b/packages/agent/src/agent.ts
+index 9871bda8..5f55cac3 100644
+--- a/packages/agent/src/agent.ts
++++ b/packages/agent/src/agent.ts
+@@ -352,6 +352,8 @@ export interface AgentOptions extends AgentToolCallingOptions {
+
+ export interface AgentPromptOptions {
+ 	toolChoice?: ToolChoice;
++	/** A request-local gate for fresh prompts that must not persist unless admitted. */
++	admitPrompt?: () => boolean;
+ }
+
+ /** Buffered Cursor exec-channel tool result waiting to be emitted after the assistant message. */
+@@ -2203,23 +2205,35 @@ export class Agent {
+ 		let partial: AgentMessage | null = null;
+ 		const completedToolCallIds = new Set<string>();
+ 		let turnOpen = false;
++		const admitPrompt = options?.admitPrompt;
++		let unadmittedPrompt = admitPrompt ? messages : undefined;
++		const checkPromptAdmission = admitPrompt
++			? () => {
++					if (!admitPrompt()) return false;
++					unadmittedPrompt = undefined;
++					return true;
++				}
++			: undefined;
+
+ 		try {
+ 			const stream = messages
+-				? agentLoop(messages, context, config, loopSignal, this.streamFn)
++				? agentLoop(messages, context, config, loopSignal, this.streamFn, checkPromptAdmission)
+ 				: agentLoopContinue(context, config, loopSignal, this.streamFn);
+
+ 			for await (let event of stream) {
+ 				if (this.#abortController !== loopAbortController) return;
+-				// Withdrawn input the loop already holds for this run never reaches the transcript.
++				// Withdrawn or still-unadmitted input never reaches the transcript, even if setup aborts or fails.
+ 				if (
+ 					(event.type === "message_start" || event.type === "message_end") &&
+-					this.#withdrawnMessages.get(event.message) === loopAbortController
++					(this.#withdrawnMessages.get(event.message) === loopAbortController ||
++						unadmittedPrompt?.includes(event.message))
+ 				) {
+ 					continue;
+ 				}
+ 				if (event.type === "agent_end") {
+-					const messages = event.messages.filter(m => this.#withdrawnMessages.get(m) !== loopAbortController);
++					const messages = event.messages.filter(
++						m => this.#withdrawnMessages.get(m) !== loopAbortController && !unadmittedPrompt?.includes(m),
++					);
+ 					if (messages.length < event.messages.length) event = { ...event, messages };
+ 				}
+ 				if (event.type === "turn_start") turnOpen = true;
+diff --git a/packages/coding-agent/src/extensibility/extensions/loader.ts b/packages/coding-agent/src/extensibility/extensions/loader.ts
+index fede44cd..60582a34 100644
+--- a/packages/coding-agent/src/extensibility/extensions/loader.ts
++++ b/packages/coding-agent/src/extensibility/extensions/loader.ts
+@@ -55,6 +55,7 @@ import type {
+ 	PreparedExtension,
+ 	ProviderConfig,
+ 	RegisteredCommand,
++	SendGuardedMessageHandler,
+ 	ShortcutConflict,
+ 	SourceInfo,
+ 	TodoBackendDefinition,
+@@ -128,6 +129,7 @@ export class ExtensionRuntimeNotInitializedError extends Error {
+ export class ExtensionRuntime implements IExtensionRuntime {
+ 	flagValues = new Map<string, boolean | string>();
+ 	pendingProviderRegistrations: Array<{ name: string; config: ProviderConfig; sourceId: string }> = [];
++	sendGuardedMessage?: SendGuardedMessageHandler;
+
+ 	registerProvider(name: string, config: ProviderConfig, sourceId: string): void {
+ 		this.pendingProviderRegistrations.push({ name, config, sourceId });
+@@ -414,6 +416,10 @@ class ConcreteExtensionAPI implements ExtensionAPI, IExtensionRuntime {
+ 		this.runtime.sendMessage(message, options);
+ 	}
+
++	get sendGuardedMessage(): SendGuardedMessageHandler | undefined {
++		return this.runtime.sendGuardedMessage;
++	}
++
+ 	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: SendUserMessageOptions): Promise<void> {
+ 		return this.runtime.sendUserMessage(content, options);
+ 	}
+diff --git a/packages/coding-agent/src/extensibility/extensions/runner.ts b/packages/coding-agent/src/extensibility/extensions/runner.ts
+index bc69d2c9..46a51922 100644
+--- a/packages/coding-agent/src/extensibility/extensions/runner.ts
++++ b/packages/coding-agent/src/extensibility/extensions/runner.ts
+@@ -1028,6 +1028,7 @@ export class ExtensionRunner {
+ 	): void {
+ 		// Copy actions into the shared runtime (all extension APIs reference this)
+ 		this.runtime.sendMessage = actions.sendMessage;
++		this.runtime.sendGuardedMessage = actions.sendGuardedMessage;
+ 		this.runtime.sendUserMessage = actions.sendUserMessage;
+ 		this.runtime.appendEntry = actions.appendEntry;
+ 		this.runtime.getActiveTools = actions.getActiveTools;
+diff --git a/packages/coding-agent/src/extensibility/extensions/types.ts b/packages/coding-agent/src/extensibility/extensions/types.ts
+index b362abd3..aea8acb5 100644
+--- a/packages/coding-agent/src/extensibility/extensions/types.ts
++++ b/packages/coding-agent/src/extensibility/extensions/types.ts
+@@ -2347,6 +2347,15 @@ export interface ExtensionAPI {
+ 		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" | "aside" },
+ 	): void;
+
++	/**
++	 * Start an idle, agent-authored turn only if `admit` still returns true after the host's
++	 * context and pre-model hooks. Resolves to whether the host admitted the first request;
++	 * a refusal drops this message instead of queuing or persisting it. The synchronous predicate
++	 * runs at most once, before provider payload hooks; it cannot cancel a request already admitted.
++	 * Available after the interactive host initializes this extension's actions.
++	 */
++	sendGuardedMessage?: SendGuardedMessageHandler;
++
+ 	/** Send a user prompt: idle starts a turn; streaming queues as steer unless deliverAs is set.
+ 	 *  `deliverAs: "aside"` injects at the next step boundary without interrupting the in-flight tool
+ 	 *  batch while streaming, except that it ends a running interruptible `wait`; idle still starts a turn.
+@@ -2617,6 +2626,11 @@ export type SendMessageHandler = <T = unknown>(
+ 	options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" | "aside" },
+ ) => void;
+
++export type SendGuardedMessageHandler = <T = unknown>(
++	message: CustomMessagePayload<T>,
++	admit: () => boolean,
++) => Promise<boolean>;
++
+ /** `deliverAs: "aside"` injects at the next step boundary without interrupting the in-flight tool
+  *  batch while streaming, except that it ends a running interruptible `wait`; idle still starts a turn. */
+ export type SendUserMessageHandler = (
+@@ -2660,6 +2674,7 @@ export interface ExtensionRuntimeState {
+ /** Action implementations for ExtensionAPI methods. */
+ export interface ExtensionActions {
+ 	sendMessage: SendMessageHandler;
++	sendGuardedMessage?: SendGuardedMessageHandler;
+ 	sendUserMessage: SendUserMessageHandler;
+ 	appendEntry: AppendEntryHandler;
+ 	setLabel: (targetId: string, label: string | undefined) => void;
+diff --git a/packages/coding-agent/src/modes/controllers/extension-ui-controller.ts b/packages/coding-agent/src/modes/controllers/extension-ui-controller.ts
+index 55681b50..c0947428 100644
+--- a/packages/coding-agent/src/modes/controllers/extension-ui-controller.ts
++++ b/packages/coding-agent/src/modes/controllers/extension-ui-controller.ts
+@@ -377,6 +377,8 @@ export class ExtensionUiController {
+ 		const sessionManager = this.ctx.sessionManager;
+ 		const actions: ExtensionActions = {
+ 			sendMessage: this.#sendExtensionMessage,
++			sendGuardedMessage: (message, admit) =>
++				this.#rejectGuestExtensionTurn() ? Promise.resolve(false) : session.sendGuardedCustomMessage(message, admit),
+ 			sendUserMessage: this.#sendExtensionUserMessage,
+ 			appendEntry: (customType, data) => {
+ 				sessionManager.appendCustomEntry(customType, data);
+diff --git a/packages/coding-agent/src/session/agent-session.ts b/packages/coding-agent/src/session/agent-session.ts
+index 1ec6415e..357b343b 100644
+--- a/packages/coding-agent/src/session/agent-session.ts
++++ b/packages/coding-agent/src/session/agent-session.ts
+@@ -12063,13 +12063,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 		}
+ 	}
+
+-	/** @returns true iff `agent.prompt` was actually invoked. An abort or session-generation
+-	 *  change racing the usage-aware preflight can return before dispatch — callers that treat
+-	 *  this as proof of agent work (e.g. suppressing a local prompt_result because agent events
+-	 *  are expected) must not assume dispatch happened just because this was awaited. */
++	/** @returns true iff `agent.prompt` was invoked and its guard, if any, admitted it.
++	 *  An abort or session change racing the usage-aware preflight can also return before dispatch.
++	 *  Callers expecting agent events must not assume dispatch happened just because this was awaited. */
+ 	async #promptAgentInitiatedMessage(
+ 		message: CustomMessage,
+-		options?: { acceptTerminalEmptyStop?: boolean },
++		options?: { acceptTerminalEmptyStop?: boolean; admit?: () => boolean },
+ 	): Promise<boolean> {
+ 		const inFlightEpoch = this.#beginInFlight();
+ 		const sessionGeneration = this.#sessionGeneration;
+@@ -12078,7 +12077,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 		let turnError: unknown;
+ 		let observation: TurnObservation | undefined;
+ 		try {
+-			if (!(await this.#runUsageAwarePreflightForNextModelCall())) return false;
++			const admit = options?.admit;
++			if (!(await this.#runUsageAwarePreflightForNextModelCall(admit ? setupAbort.signal : undefined))) return false;
+ 			const acceptTerminalEmptyStop = options?.acceptTerminalEmptyStop === true;
+ 			if (acceptTerminalEmptyStop) {
+ 				this.#resetPromptMaintenanceState();
+@@ -12093,14 +12093,23 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 				this.#workPoolYieldItems.length === 0
+ 					? this.#startTurnObservation(prepared.length > 1 ? prepared : [message])
+ 					: undefined;
+-			const run = this.agent.prompt(prepared.length > 1 ? prepared : message);
++			let admitted = !admit;
++			const input = prepared.length > 1 ? prepared : message;
++			const run = admit
++				? this.agent.prompt(input, {
++						admitPrompt: () => {
++							admitted = admit();
++							return admitted;
++						},
++					})
++				: this.agent.prompt(input);
+ 			// No dispatch-live wake here: an agent-initiated turn has no
+ 			// client promptTurn, so steers parked on a dispatching CLIENT
+ 			// prompt must keep parking through it — waking on this claim
+ 			// would admit them into a run whose output the client drops.
+ 			await run;
+ 			await this.#waitForPostPromptRecovery();
+-			return true;
++			return admitted;
+ 		} catch (error) {
+ 			turnError = error;
+ 			throw error;
+@@ -12259,6 +12268,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 		return this.#admitSubmission(() => this.#sendCustomMessage(message, options));
+ 	}
+
++	/** An optional extension wake owns a fresh idle turn or is dropped, never queued. */
++	async sendGuardedCustomMessage<T = unknown>(message: CustomMessagePayload<T>, admit: () => boolean): Promise<boolean> {
++		if (this.isStreaming || this.#admittedSubmissionCount > 0) return false;
++		const generation = this.#promptGeneration;
++		const runEpoch = this.#runEpoch;
++		const canAdmit = () =>
++			this.#promptGeneration === generation &&
++			!this.#isDisposed &&
++			!this.isSessionTransitioning &&
++			!this.#abortInProgress &&
++			!this.#maintenance.waitForContextReplacement() &&
++			!this.#agentInitiatedTurnsSuppressed() &&
++			!this.#planModeState?.enabled;
++		if (!canAdmit()) return false;
++		return this.#admitSubmission(() =>
++			this.#dispatchCustomMessage(message, undefined, { sessionClaimed: false }, { runEpoch, canAdmit, admit }),
++		);
++	}
++
+ 	/** Append a custom message to the agent context and persist it as a session entry. */
+ 	#appendCustomMessage<T>(message: CustomMessage<T>): void {
+ 		this.agent.appendMessage(message);
+@@ -12311,6 +12339,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 			  }
+ 			| undefined,
+ 		outcome: PromptDispatchOutcome,
++		guardedWake?: { runEpoch: number; canAdmit: () => boolean; admit: () => boolean },
+ 	): Promise<boolean> {
+ 		// Captured before the awaits below — see #sessionGeneration's doc comment.
+ 		const sessionGeneration = this.#sessionGeneration;
+@@ -12361,6 +12390,21 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+ 		};
+ 		if (this.activeVoiceCall) markDuringLiveCall(appMessage);
+ 		const normalizedAppMessage = await this.#normalizeAgentMessageImages(appMessage);
++		if (guardedWake) {
++			if (
++				normalizedAppMessage.excludeFromContext ||
++				this.isStreaming ||
++				this.#admittedSubmissionCount > 1 ||
++				this.#runEpoch !== guardedWake.runEpoch
++			) {
++				return false;
++			}
++			if (!guardedWake.canAdmit()) return false;
++			normalizedAppMessage.attribution = "agent";
++			return this.#promptAgentInitiatedMessage(normalizedAppMessage, {
++				admit: () => guardedWake.canAdmit() && guardedWake.admit() === true,
++			});
++		}
+ 		if (normalizedAppMessage.excludeFromContext) {
+ 			// The model never sees this row, so it must not start or extend a turn: a steer or aside would
+ 			// buy a provider call on unchanged context. Mid-run (prompt setup included) it is queued like
+

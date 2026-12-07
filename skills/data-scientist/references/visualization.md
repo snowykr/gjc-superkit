@@ -39,7 +39,7 @@ question — decoration dilutes the answer.
   disclose that limitation and leave the cross-check unverified; never invent agreement.
   For a dashboard source, prefer an official static endpoint through `read`; use
   `web_search` for discovery. Read `skill://browser` when the figure requires a rendered
-  dashboard, interaction or an authorized account view, and `skill://ultimate-browsing`
+  dashboard, interaction or an authorized account view, and `skill://browser/references/source-evidence.md`
   for blocked/incomplete or platform/archive sources. Record the actual filters, period,
   units and observed value; an inaccessible dashboard leaves this cross-check unverified.
 

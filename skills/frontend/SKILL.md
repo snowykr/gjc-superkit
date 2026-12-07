@@ -1,6 +1,7 @@
 ---
 name: frontend
 description: "Builds, styles, and polishes web and native UI, HTML/CSS/SVG reports, figures and diagrams, slides, and print artifacts. Use for rendered UI, styling, layout, animation, UI state or flows, and visual-quality work; not for pure logic or plain-prose reports."
+disable-model-invocation: true
 ---
 
 # Frontend
@@ -21,13 +22,11 @@ it does not exempt product UI or weaken an explicit reference or project audit g
 
 ## OMP runtime and platform boundary
 
-Consult [the OMP contract](skill://super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. This port owns its design knowledge locally; never route to disabled design-family skills. Confirm the actual surface before web gates: native SwiftUI/AppKit/UIKit or Android Compose/Views/mixed hosting goes to `references/native/workflow.md` and its platform reference. Native work uses existing native styles and actual app verification, not CSS tokens, DOM, Lighthouse or browser mockups as app proof. Web/React Native/Flutter retain their own toolkits.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+This port owns its design knowledge locally; never route to disabled design-family skills. Confirm the actual surface before web gates: native SwiftUI/AppKit/UIKit or Android Compose/Views/mixed hosting goes to `references/native/workflow.md` and its platform reference. Native work uses existing native styles and actual app verification, not CSS tokens, DOM, Lighthouse or browser mockups as app proof. Web/React Native/Flutter retain their own toolkits.
 
 The state-and-flow brief and visual QA handoff below apply to changed behavior on the real surface, including native UI. They do not bring web-only design, build or audit requirements into a native project.
 
-Read `references/runtime.md` before browser, image generation or audit setup, including delegation of those operations. Interactive web work loads `skill://browser` for the native Eval prelude under active host routing; static URLs use `read`, native surfaces use `skill://computer-use`. Generated concepts use the actual `generate_image` schema, never provider-specific flags. Load `references/design/component-catalogs.md` when interaction/ambience anchors have no fit or a project registry/tone calls for it. All embedded third-party files are reference material, not callable skills or agent types.
+Read `references/runtime.md` before setting up or delegating browser work, image generation or audits. Load `references/design/component-catalogs.md` when interaction/ambience anchors have no fit or a project registry/tone calls for it. All embedded third-party files are reference material, not callable skills or agent types.
 
 ## Phase 0 — Route (before any UI work)
 
@@ -48,7 +47,7 @@ Read `references/runtime.md` before browser, image generation or audit setup, in
 
 **For explicit high-craft implementation or audit work, design + perfection load together.** Ordinary UI work follows the existing project's tools and visual language without inventing an audit or research program.
 
-**Draft guard:** before adding a decorative or state accent stripe to a rounded surface, prefer a tonal surface, accent-ink heading/eyebrow, glyph, or spacing; selection can use ink-alpha washes. This includes one-sided borders, pseudo-element bars, inset-shadow stripes, gradient `border-image`, and thin hard-stop gradient bands. The user's explicit reference and established project design language take precedence over this default; preserve visible keyboard focus, validation cues, neutral hairlines, and table rules.
+**Draft guard:** before adding a decorative or state accent stripe to a rounded surface, prefer a tonal surface, accent-ink heading/eyebrow, glyph, or spacing; selection can use ink-alpha washes. This includes one-sided borders, pseudo-element bars, inset-shadow stripes, gradient `border-image`, and thin hard-stop gradient bands. Explicit user references and established project design language take precedence; do not sweep out existing styling merely for this preference. Preserve keyboard `focus-visible` indicators, validation cues, neutral hairlines, and table rules; a card nested inside a table is not itself a table rule.
 
 Before adding decorative badges, stat tiles that do not help a decision, or subtitles that repeat a heading, check whether they serve the user's task; omit unnecessary additions rather than filling space. Never invent testimonials or customer counts. Subtraction must preserve required inputs, data, and copy. This is a guard on the draft, not permission to remove existing content or override an explicit reference or established design language.
 
@@ -56,22 +55,20 @@ Before adding decorative badges, stat tiles that do not help a decision, or subt
 
 Before changing a stateful path, describe the expected behavior with one row per reachable state or transition outcome on that path. Include the deciding fact, what the user sees, the next action, requests or effects, what must not show or run, and what ends the state. For each affected transition, name what stays (such as input, selection, focus or scroll) and what clears. Follow `references/perfection/state-and-flow.md` for the table and the applicable cases, including pending and failed reads separately from a confirmed empty result. Keep it beside the screen in `DESIGN.md` section 5 if it is already the implementation contract, or in the change description or existing implementation brief otherwise. Do not create `DESIGN.md` or broaden the design scope just to record the table.
 
-For changed existing UI, load `skill://visual-qa` before editing and capture the scoped baseline when available. Record the missing baseline if unavailable; do not reconstruct it later and call it a before capture. Apply the same visual QA entrypoint to static UI changes without requiring unrelated state or flow cases.
+Before editing existing UI, apply [Visual QA's pre-change baseline and parity rules](../visual-qa/SKILL.md#pre-change-baseline-for-existing-ui). Static changes still need rendered QA, not unrelated state or flow cases.
 
 ## Ground, build floors, detect and WCAG
 
-Set `SKILL_DIR` to the observed absolute directory containing this `SKILL.md` (resolve `skill://frontend` with `read`) before running any bundled script; OMP does not set it.
+Set `FRONTEND_DIR` to the observed absolute directory containing this `SKILL.md` (resolve `skill://frontend` with `read`) before running any bundled script; OMP does not set it.
 
 **Ground (new screen or flow, redesign, design-system work).** Run `references/design/grounding.md` before the brief: it reads the platform and domain guideline sources in full, writes a checkable ideal state per persona journey step, and records every gap in a ledger (`DESIGN.md` section 9, or the change description when there is no `DESIGN.md`). The brief and the build close ledger rows; a small change reads the ledger when one exists.
 
-**Build floors (web code).** Apply these unless an explicit reference, the brief's chosen style route, or established project design language sets its own value; `references/perfection/craft-floor.md` gives the property per item and which lines are floors versus overridable defaults.
+**Build floors (web code).** Apply `references/perfection/craft-floor.md` on the render, not the source. Its floors hold; explicit references, the brief's chosen style route, or established project design language can set overridable defaults.
 - *State-stable controls.* A control keeps one box in every state: label, icon and spinner swap inside slots that exist in all states (a min-width sized to the longest label, a spinner overlaying the hidden label), so width, height and padding never change when the state does.
-- *Browser surfaces.* Text selection, caret, visible scrollbars, focus ring, link underline offset and tabular numerals in changing or aligned numbers are themed from the palette in both themes; none ships as the browser default.
-- *Type and spacing floor.* Each heading step (display to h3, and smallest heading to body) differs by at least 1.25x; body-family roles that sit closer also differ by weight, colour or case; the space above a section heading is at least 1.5x the space below; the gap between groups is at least 2x the gap inside one; body text runs 65-75 characters per line on desktop (45 minimum on a phone); display type stays at or under 6rem and tracking at or above -0.04em. Check computed values, not the source.
 - *Pointer targets.* At least 24x24 CSS px for pointer-only layouts (WCAG 2.5.8) in addition to the touch rule.
-- *First-draft patterns kept out* unless the brief or route asks: invented proof (testimonials, logos, ratings, user counts, prices the project does not supply; leave a labelled empty slot instead), prop decoration (tilted devices, floating reassurance cards, sparkles), one heading treatment or image repeated across every section, dated or borrowed surfaces (glass/blur panels, neumorphism, mesh-gradient heroes, heavy drop shadows), and generated scaffolds (a kicker label above a heading, an icon tile over a heading in a grid of same-size cards, a hero metric with no decision behind it, a card in a card, neutral gray text on a coloured surface, monospace as a "technical" costume, a zero-offset coloured glow standing in for a shadow).
+- *Other first-draft patterns kept out* unless the brief or route asks: invented proof (testimonials, logos, ratings, user counts, prices the project does not supply; leave a labelled empty slot instead), prop decoration (tilted devices, floating reassurance cards, sparkles), one heading treatment or image repeated across every section, and dated or borrowed surfaces (glass/blur panels, neumorphism, mesh-gradient heroes, heavy drop shadows).
 
-**Lint before visual QA.** On every stylesheet, component and HTML file written, run `bun "$SKILL_DIR/scripts/perfection/check-draft-guard.ts" <changed files or dirs>` (accent stripes, promotional filler copy, emoji icons, hype badges, hard-coded vanity stats; exit 1 means a tell is in the draft). Once the page renders, run the detect SDK at 1440 and 390 with reflow on: `bun "$SKILL_DIR/scripts/detect/cli.ts" --reflow --json <url-or-html-files>` (details in `references/perfection/detect.md`). Fix every error and warning before `/visual-qa`; record a decision for each advisory. Both scripts need only Bun; the detect renderer uses `Bun.WebView` (system WebKit on macOS, installed Chrome/Chromium elsewhere). A renderer that cannot start is a reported `blocked_capability`, not a pass.
+**Lint before visual QA.** On every stylesheet, component and HTML file written, run `bun "$FRONTEND_DIR/scripts/perfection/check-draft-guard.ts" <changed files or dirs>` (needs only Bun; checks accent stripes, promotional filler copy, emoji icons, hype badges and hard-coded vanity stats; exit 1 means a tell is in the draft). Once the page renders, run the [default web scan](references/perfection/detect.md#default-web-scan) and apply its finding rules before `/visual-qa`.
 
 **WCAG 2.2 AA result.** Every web UI or design-system deliverable states it as a table (PR body, change description, or reply), one row per item, PASS / FAIL / N/A with evidence from the real browser: contrast (1.4.3, 1.4.11: text 4.5:1, large 3:1, icons and control edges 3:1, both themes, placeholders included); focus (2.4.7, 2.4.11: every ring visible, none entirely hidden by a sticky bar or overlay); target size (2.5.8); keyboard (2.1.1, 2.1.2: every action reachable, no trap); reflow and text spacing (1.4.10, 1.4.12: no sideways scroll at 320 CSS px except two-dimensional content; nothing clips with WCAG text-spacing overrides); dragging, authentication, help and redundant entry (2.5.7, 3.3.8, 3.2.6, 3.3.7, N/A when absent); state-stable controls (`getBoundingClientRect()` equal across states). A FAIL is fixed, or recorded as accepted debt in `DESIGN.md` section 8 with the user's sign-off. On the grounded path, close the gap ledger row by row, each with its before/after pair and proving check.
 
@@ -154,12 +151,12 @@ When an explicit performance/audit request or existing project audit gate applie
 
 ## Ruleset 3 — ui-ux-db (`references/ui-ux-db/`)
 
-`README.md` documents the search CLI and the master-plus-overrides persistence pattern. Set `SKILL_DIR` to the observed absolute directory containing this skill's `SKILL.md` (resolve `skill://frontend` with `read`); OMP does not set this shell variable automatically. The CLI finds `data/` relative to its script, regardless of the working directory. Run it from the user's project directory (`--persist` writes `design-system/` into the current directory) and keep `-B` so no bytecode lands inside the skill directory:
+`README.md` documents the search CLI and the master-plus-overrides persistence pattern. The CLI finds `data/` relative to its script, regardless of the working directory. Run it from the user's project directory (`--persist` writes `design-system/` into the current directory) and keep `-B` so no bytecode lands inside the skill directory:
 
 ```bash
-python3 -B "$SKILL_DIR/references/ui-ux-db/scripts/search.py" "<query>" --design-system -p "Project"   # full design-system generation
-python3 -B "$SKILL_DIR/references/ui-ux-db/scripts/search.py" "<query>" --domain <domain>             # targeted lookup
-python3 -B "$SKILL_DIR/references/ui-ux-db/scripts/search.py" "<query>" --stack <stack>               # stack best practices
+python3 -B "$FRONTEND_DIR/references/ui-ux-db/scripts/search.py" "<query>" --design-system -p "Project"   # full design-system generation
+python3 -B "$FRONTEND_DIR/references/ui-ux-db/scripts/search.py" "<query>" --domain <domain>             # targeted lookup
+python3 -B "$FRONTEND_DIR/references/ui-ux-db/scripts/search.py" "<query>" --stack <stack>               # stack best practices
 ```
 
 Domains: `product` `style` `typography` `color` `landing` `chart` `ux` `react` `web` `icons` `google-fonts`. Stack lookup requires explicit `--stack`; supported examples include `html-tailwind`, `react`, `nextjs`, `vue`, `svelte`, `astro`, `swiftui`, `react-native`, `flutter`, `shadcn`, and `jetpack-compose`. Read the CLI help for the complete registry. The database follows the pinned upstream corpus; local motion-dial and additional desktop-stack extensions are not included.
@@ -196,7 +193,6 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 - **Concrete reference = contract.** When a screenshot, mockup, or annotated reference exists, match its pixels, copy, component structure, and responsive intent unless the user accepts a deviation.
 - **Never weaken UX OR flatten the surface to buy points.** No dropping animations, hiding content, simplifying interactions, or replacing rendered/lit material with flat fills and flat geometric primitives for an explicitly requested Lighthouse audit or a deadline.
 - **No emojis as icons.** SVG icon sets only (Lucide, Heroicons, Radix, Phosphor).
-- **Avoid default accent stripes on rounded surfaces**, decorative or state-bearing, including one-sided borders, pseudo-element bars, inset-shadow stripes, gradient `border-image`, and thin hard-stop gradient bands. Prefer tonal surfaces, ink-alpha state washes, glyphs, accent-ink headings, or spacing. Explicit user references and established project design language take precedence; do not sweep out existing styling merely for this preference. Preserve keyboard `focus-visible` indicators, validation cues, neutral hairlines, and table rules; a card nested inside a table is not itself a table rule.
 - **GPU-composited animation only** — `transform`, `opacity`, `filter`; never animate layout properties.
 - **Slop animation is forbidden — motion serves meaning.** Every animation or hover must map to a real interaction, state change, or affordance. A hover that changes nothing, motion on a non-interactive element, or a decorative micro-animation with no informational purpose is slop — do not add it.
 - **Done is the `visual-qa` gate, not your own glance.** The verifier owns its HIG-based checklist, the applicable capture matrix across all affected surfaces, and the dual-oracle completion gate on fresh evidence. The state table supplies expected behavior, not a second checklist or a larger visual matrix.
@@ -206,7 +202,7 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 | Situation | Load |
 |---|---|
 | Brand/style not among the 70 in `references/design/`, or the user says "Open Design" | external design research with `read` for static sources or `skill://browser` for native Eval interaction/rendering under host routing; record provenance |
-| Driving a browser for the Design QA phase | `skill://visual-qa` plus `skill://browser` (native Eval web route), or `skill://computer-use` (native surfaces or a legitimate selected fallback) |
+| Driving a browser or native app for the Design QA phase | `skill://visual-qa` plus `skill://browser` for the native Eval web route. For desktop work, use the native Eval `computer` contract. |
 | Pure TypeScript/logic work with zero visual surface | Follow the project's coding guidance; load only relevant skills actually listed by OMP. |
 
 ## Activation

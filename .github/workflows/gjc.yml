@@ -5,6 +5,9 @@ on:
     paths:
       - "gjc/**"
       - "prompts/models/**"
+      - "src/request/**"
+      - "tests/unit/presets.test.ts"
+      - "tests/unit/model-routing.test.ts"
       - "package.json"
       - "tsconfig.json"
       - ".github/workflows/gjc.yml"
@@ -13,6 +16,9 @@ on:
     paths:
       - "gjc/**"
       - "prompts/models/**"
+      - "src/request/**"
+      - "tests/unit/presets.test.ts"
+      - "tests/unit/model-routing.test.ts"
       - "package.json"
       - "tsconfig.json"
       - ".github/workflows/gjc.yml"
@@ -30,10 +36,10 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: "1.4.0"
+          bun-version: "1.4.4"
       - run: bun install --ignore-scripts
       - run: bun run test:gjc
       - run: bun run test:gjc:prepare
       - run: bun run test:gjc:host
-      - run: bun test tests/presets.test.ts tests/model-routing.test.ts
+      - run: bun test tests/unit/presets.test.ts tests/unit/model-routing.test.ts
       - run: bun run typecheck

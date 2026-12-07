@@ -2,7 +2,7 @@
 
 English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
-Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [native Astra/Sol extension for GJC 0.22.3](gjc/AI-GUIDE.md). It loads in ordinary GJC coding sessions and composes the complete adapted model guidance with the host's unchanged prompt blocks; tools and sessions remain host-owned.
+Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [native Astra/Sol extension for GJC](gjc/AI-GUIDE.md). It loads in ordinary GJC coding sessions and composes the complete adapted model guidance with the host's unchanged prompt blocks; tools and sessions remain host-owned.
 
 The original model-specific prompts, code mode and SUPER workflows for [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) remain below. OMP retains control of tools, permissions and execution; its extension adapts working methods and adds planning, research and specialist skills.
 
@@ -26,16 +26,24 @@ With an active goal, an agent cannot pause it or wait on a question just because
 
 - Use `/super Fix the duplicate notification and verify the retry path` when you want SUPER's goal and continuation behavior without enabling Superstack's general workflow routing.
 - Use `/superstack Why does a retry send two notifications? Don't edit anything.` when you want Superkit to choose how to investigate. It should explain the cause without editing. Follow with `Now fix it and verify that a retry sends only one notification.` to authorize the fix and its check without repeating `/superstack`.
-- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/superstack/references/moonshot.md). Superstack does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
+- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/moonshot/SKILL.md). The agent does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
 - For a compound task, try `Add the setting to the preferences screen, then check it at a narrow viewport.` in Superstack mode. It selects both implementation and visual verification; you don't need to name the skills.
 
-Moonshot can also be selected without `/superstack` when you ask the main agent to deliver a step-change improvement with an observable target and leave the approach open. Asking for advice, a plan, or an ordinary fix does not trigger it. This selects a method for the task, not a session mode or a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
+Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
 
-For a single turn, use bare `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. This extension keyword respects OMP's `magicKeywords.enabled` setting. It does not make Superstack persistent, change the native keywords or take over an explicitly selected workflow. Use backticks to mention the keyword without activating it.
+The [pstack-derived skills](skills/superstack/references/pstack-catalog.md), including `refactor`, `skill-authoring`, and `trace-forensics`, require Superstack. While it is off, OMP omits them from the command list and refuses their direct commands and skill reads. `/superstack`, SUPER, and independent skills such as `moonshot` are unaffected. This is an OMP access rule, not an OS filesystem sandbox.
+
+For a single turn, use the magic keyword `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. Superkit highlights it in the OMP terminal composer and honors `magicKeywords.enabled`. The keyword does not make Superstack persistent, change the built-in keywords or take over an explicitly selected workflow. Use backticks to mention it without activating it.
 
 [Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
+
+### Moonshot Engineering worker
+
+The [Moonshot skill](skills/moonshot/SKILL.md#delegate-a-bounded-slice) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a bounded part of any mode. For example: `Have moonshot-task group the export bugs from the last six months into root-cause classes and propose executable properties. Do not edit the product.` The worker returns mode-specific evidence; the lead decides what to adopt and verifies the integrated result.
+
+The agent defaults to OMP's **SLOW** role (`@slow`). **GPT‑6.2 Astra** is recommended when available: choose it for SLOW in `/model`'s Roles view, or use `--slow` with your provider's exact model selector for one run. No model or provider is hardcoded. `moonshot-task` is a native `task` agent, not a slash command.
 
 ## Workflows and skills
 
@@ -53,16 +61,20 @@ All commands in the table also work without the leading `/`. Skill IDs match the
 
 Use `/stop-continuation` to pause automatic SUPER continuation for the current session without deleting its plan or evidence. Use `/resume-continuation` to re-enable eligible work. These commands do not cancel running workers. In the TUI they can also pause the native goal created by this session's plain SUPER invocation and resume only the goal they paused; they do not take over an unrelated goal. If OMP reports the native goal is busy, automatic SUPER continuation is stopped but the goal has not been paused. To pause it too, run `/stop-continuation` again when idle. RPC clients control native goals separately through the goal API.
 
+If a SUPER goal turn in the TUI returns with open TODOs while OMP waits for a background job, SUPER can offer one continuation per goal to do work that does not depend on that job. This requires OMP's guarded-message API and `interactive` in `goal.continuationModes`, and respects `/stop-continuation` and `--omo-ulw-continuation-disabled`. On OMP builds without that API, SUPER waits for native result delivery instead of starting an unguarded turn. Neither path restarts the job.
+
 Commands with a default keyword add it unless one is already specified, respecting OMP's keyword settings and tool requirements. For RPC, use `prompt` with the appropriate `streamingBehavior`; separate `steer` and `follow_up` requests bypass keyword processing. Direct `/skill:` calls still use the installed skill IDs. For workflows that use a keyword, specify it explicitly when a direct skill call or initial CLI text bypasses the input hook.
 
 Other entry points:
 
-- **Code and review:** `/debugging`, `/programming`, `/review-work`, `/ast-grep`, `/lsp-setup`, `/refactor`
+- **Code and review:** `/debugging`, `/programming`, `/review-work`, `/refactor`. For structural search and language-server operations, use the native `ast_grep`, `ast_edit` and `lsp` tools.
 - **UI and evaluation:** `/frontend`, `/visual-qa`, `/visualize`, `/data-scientist`, `/eval-integrity`
-- **Browser and desktop:** `/web-browser`, `/ultimate-browsing`, `/computer-use` use OMP's native Eval APIs and permissions; OMP's `/browser` and `/computer` controls remain intact.
-- **Sessions and memory:** `/coding-agent-sessions`, `/init-deep`, `/reflection`, `/memory-advisor`
+- **Browser and desktop:** `/web-browser` uses OMP's native browser Eval API. Desktop work uses OMP's native `computer` prelude (`help://eval/computer`). OMP's `/browser` and `/computer` controls remain intact. For blocked sources, archives or platform content, see [source evidence](skills/browser/references/source-evidence.md).
+- **Repository guidance:** Use OMP's `/init` to create a root `AGENTS.md`. When updating existing guidance, read and preserve user-authored rules. Add a nested `AGENTS.md` only where the subtree has distinct rules; don't repeat inherited guidance. Verify the commands and paths you document.
+- **Sessions and memory:** `/reflection`
+- **pstack work skills:** `/superstack` routes to the individual work skills and principles in the [pstack catalog](skills/superstack/references/pstack-catalog.md). It remains the mode entry point.
 
-See [skills/](skills/) for individual instructions. Cross-product session discovery requires Python 3.11+; OMP session history and recaps use native Eval `archive`.
+Bundled skills are not advertised in the startup prompt. Use an admitted skill’s existing command, `/skill:<id>`, or an on-demand `skill://<id>` read. Turn on `/superstack` first for skills in the [pstack-derived catalog](skills/superstack/references/pstack-catalog.md). This does not change the visibility of skills installed separately. See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
 
 ## Prompts and code mode
 
@@ -78,13 +90,23 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 
 **Code mode is model-facing guidance, not a sandbox or an execution security boundary.**
 
-Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [session integration](index.ts), [native guidance](host-guidance.ts).
+Repository layout: [extension entry](index.ts), [request and model guidance](src/request/), and [SUPER workflows](src/workflows/). OMP resources live in `prompts/`, `skills/`, and `agents/`; `upstream/` holds pinned frontend sources and their materializer. Bun tests live in [`tests/unit/`](tests/unit/); `tests/*-host-check.ts` exercise OMP itself.
 
-## GJC 0.22.3 native extension
+## GJC native extension
 
 Separate from the OMP workflows above, [`gjc/`](gjc/) automatically selects the adapted Astra/Sol source prompt on each ordinary GJC turn. Install once through GJC's supported user-global extension discovery, then use `gjc` normally. There is no separate launcher, no second GJC installation, and no special prompt flag. Host/project/custom rules and actual coding tools are preserved. The model guidance is appended, not a claim to replace GJC's mandatory prompt. See the [GJC AI guide](gjc/AI-GUIDE.md) for reviewed installation, removal, provenance, exact adaptations and verification limits.
 
+This fork merges the complete upstream history through [`710f1d6726d1199f727734cc3db67fff3d6b06e0`](https://github.com/dbc-hbin/omp-superkit/commit/710f1d6726d1199f727734cc3db67fff3d6b06e0) (upstream v0.3.3 plus stock-host tests). It retains the updated model routing, compacted skill catalog and guarded continuation changes. Native GJC still loads only `gjc/index.ts`: OMP's startup release checker, SUPER permissions and skill activation are not installed or activated in GJC. Astra/Sol's complete source body is unchanged at this pin; its relocated type-source dependency, attribution, package closure and native CI are updated together. No installed host is modified by synchronization.
+
+## Google AI Ultra exclusion
+
+This fork does not ship the OMP Google AI Ultra runtime provider or its standalone extension. Upstream's source identifies that OAuth integration as approved by Google for pi only; separate authorization for gjc-superkit has not been established. This is an unresolved authorization question, not a finding that the integration is banned, rejected by Google, or compromised. The complete upstream history remains in the fork's Git history, other OMP features are unchanged, and native GJC behavior is unchanged: GJC still loads only `gjc/index.ts`.
+
 ## Updates and tests
+
+Development checks require Bun 1.4.4 or newer (matching upstream CI), Node 24 and Go. This is a test/development requirement, not a requirement to replace GJC. The native extension checks API capabilities rather than an exact host version, so ordinary `gjc update` does not require a version-allowlist edit.
+
+When the main interactive OMP TUI starts, Superkit checks this fork's [GitHub Releases](https://github.com/snowykr/gjc-superkit/releases) in the background. It compares the latest stable release with the installed Superkit version and shows a link if the release is newer. The check is cached for the UTC day. It doesn't run Git, prompt you, install anything, or update itself. Start OMP with `--offline` or set `startup.checkUpdate` to `false` to disable both the check and the notice. This check never runs through the native GJC entry point; an absent fork release produces no notice.
 
 After pulling an update, regenerate frontend references from the pinned submodules:
 
@@ -95,15 +117,20 @@ bun upstream/materialize-frontend-refs.mjs
 
 A GitHub source archive omits submodules and generated references. For deployment without Git, copy the complete materialized `skills/` tree. Initialization and upstream updates need network access; reference generation is local.
 
-Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
+Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](src/request/presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 
-Host checks use the installed OMP with isolated state and a scripted local provider. They verify integration and transport, not external model obedience.
+`test:host` resolves the latest stable OMP release on each run, verifies the official binary's SHA-256, and runs it with isolated state and a scripted local provider without changing the installed OMP. Run one check with `bun run test:host tests/super-host-check.ts --superstack-only`. On macOS, `bun run test:host:release` checks startup updates with the same stock-release selection and blocks the OMP process's network access. These checks verify integration and transport, not external model obedience.
+
+To test guarded recovery, apply [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch) to a separate OMP checkout at `v19.4.5` (`0c829830874b67f7e2a7759126e42890ca4d44c3`). Run `bun install --frozen-lockfile` there and use a matching 19.4.5 native addon (`bun run build:native` builds it from source). Point the test at a launcher that runs `bun /absolute/path/to/omp/packages/coding-agent/src/cli.ts "$@"`; leave the installed OMP unchanged. The guard runs after the TUI context and native pre-model hooks, not after provider-specific payload hooks.
+
+```bash
+OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+```
 
 ## Attribution
 

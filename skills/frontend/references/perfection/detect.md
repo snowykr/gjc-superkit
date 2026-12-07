@@ -2,16 +2,26 @@
 
 `scripts/detect/` is a typed TypeScript SDK that renders a page and lints what the browser actually drew: contrast against the painted background, the type scale in use, spacing, overflow, decoration tells, and copy tells. The rule logic is ported from the detector of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0, Copyright 2025 Paul Bakaus) plus one reflow check from [changeroa/StyleGallery](https://github.com/changeroa/StyleGallery) (MIT); see `ATTRIBUTION.md` section 7.
 
-It runs after the draft builds and before `/visual-qa`. `check-draft-guard.ts` stays the first lint on source; this one needs a rendered page and catches what source cannot show: a 4.2:1 table header in dark mode, an h1 followed by an h3, a heading that wraps one word onto its last line, a card that overflows at 390.
+It needs a rendered page and catches what source cannot show: a 4.2:1 table header in dark mode, an h1 followed by an h3, a heading that wraps one word onto its last line, a card that overflows at 390.
+
+## Default web scan
+
+Set `FRONTEND_DIR` to the absolute `frontend` directory, two levels above the directory containing this `detect.md`. Use the observed file path from `read`; standalone Visual QA opens this bundled document directly and does not need to load the `frontend` skill. OMP does not set `FRONTEND_DIR`. Run:
+
+```bash
+bun "$FRONTEND_DIR/scripts/detect/cli.ts" --reflow --json <url-or-html-files>
+```
+
+This scans 1440 and 390 px, plus reflow at 320, 375, 768, 1024 and 1440 px with a stress string at 320 px. For partial coverage or page states the CLI cannot reach, use the SDK on the required real render with the applicable configuration. If the renderer cannot start or reach a required state, record `blocked_capability`, not a pass. Apply [the finding rules](#reading-the-result).
 
 ## Run it
 
-Set `SKILL_DIR` to the observed absolute directory containing the `frontend` skill's `SKILL.md` (resolve `skill://frontend` with `read`); OMP does not set it. The SDK needs only Bun.
+The SDK needs only Bun.
 
-From code (the primary interface). Import `index.ts`; importing does nothing until you call a function:
+From code (the primary interface), bind `FRONTEND_DIR` to the same absolute frontend path in the JavaScript context. Importing `index.ts` does nothing until you call a function:
 
 ```ts
-const detect = await import(`${SKILL_DIR}/scripts/detect/index.ts`)
+const detect = await import(`${FRONTEND_DIR}/scripts/detect/index.ts`)
 const findings = await detect.detectPage({ kind: "url", url: "http://localhost:5173/settings" }, {
   viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
   reflow: true,
@@ -22,14 +32,14 @@ if (detect.hasFailures(findings)) console.log(detect.formatFindingsText(findings
 
 - `detectPage(target, options)`: `target` is `{ kind: "url", url }` or `{ kind: "html", html }`. Renders at each viewport (default 1440 and 390) and returns sorted, de-duplicated findings.
 - `detectFiles(paths, options)`: HTML files are rendered; CSS/SCSS/Less, JSX/TSX, Vue, Svelte and Astro files run the source-text rules.
-- `lintSnapshot(snapshot, options)` / `lintSources(files, options)`: the pure rule engines, for a snapshot captured with `collectPageSnapshot`. For the native Eval browser, read `skill://browser`, then use the raw Puppeteer `page` inside `tab.run` with the collector's actual exported signature; pass local paths/configuration through `args`, since outer closures are not captured. This reuses the authorized browser state without a replacement runtime. The default renderer below remains available for ordinary local rendered-page lint.
-- `renderer`: pass your own `Renderer` to reuse a browser you already drive; the default is `Bun.WebView` (system WebKit on macOS, installed Chrome elsewhere; `createWebViewRenderer({ backend: "chrome" })` matches the upstream engine most closely).
+- `lintSnapshot(snapshot, options)` / `lintSources(files, options)`: the pure rule engines, for a snapshot captured with `collectPageSnapshot`. For an authorized native Eval browser, follow the [browser prerequisites](../../../visual-qa/references/browser-setup.md#native-eval-browser-prerequisite), then use the raw Puppeteer `page` inside `tab.run` with the collector's actual exported signature; pass local paths/configuration through `args`, since outer closures are not captured. This reuses the authorized browser state without a replacement runtime. The default renderer below remains available for ordinary local rendered-page lint.
+- `renderer`: pass your own `Renderer` to reuse a browser you already drive; the default is `Bun.WebView` (system WebKit on macOS, installed Chrome/Chromium elsewhere; `createWebViewRenderer({ backend: "chrome" })` matches the upstream engine most closely).
 - Every finding carries `ruleId`, `severity` (`error`, `warning`, `advisory`), `category`, `message`, `fixHint`, and a `location`: an element (`selector`, `rect`, `viewport`), a source position (`file`, `line`, `column`), or the page.
 
 From a shell, the CLI is a thin wrapper over the same calls:
 
 ```bash
-bun $SKILL_DIR/scripts/detect/cli.ts [--json] [--reflow] [--config detect.json] <file-or-dir-or-url>...
+bun "$FRONTEND_DIR/scripts/detect/cli.ts" [--json] [--reflow] [--config detect.json] <file-or-dir-or-url>...
 ```
 
 Exit 0: no error or warning findings. Exit 1: at least one. Exit 2: usage error or a page that failed to render.

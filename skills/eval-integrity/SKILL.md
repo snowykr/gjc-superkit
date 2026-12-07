@@ -1,6 +1,7 @@
 ---
 name: eval-integrity
 description: "Assess integrity of an eval, benchmark, metric, A/B test, holdout, LLM-judge, or user-study claim when the question is whether measurement, comparison, or evidence is independent and trustworthy."
+disable-model-invocation: true
 ---
 
 # Evaluation Integrity

@@ -1,8 +1,11 @@
 {
   "name": "gjc-superkit",
-  "version": "0.1.0",
+  "version": "0.3.3",
   "description": "Native Astra/Sol guidance for ordinary GJC coding sessions, retaining the original OMP extension.",
   "type": "module",
+  "engines": {
+    "bun": ">=1.4.4"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/snowykr/gjc-superkit.git"
@@ -15,25 +18,12 @@
   },
   "files": [
     "index.ts",
-    "code-mode.ts",
-    "host.ts",
-    "host-guidance.ts",
-    "payload.ts",
-    "request-tools.ts",
-    "presets.ts",
-    "prewalk.ts",
-    "omp-settings.d.ts",
-    "super.ts",
-    "superstack.ts",
-    "superstack-keyword.ts",
-    "super-continuation.ts",
-    "super-control.ts",
-    "goal-continuation.ts",
-    "goal-interruption.ts",
-    "goal-evidence.ts",
+    "src/",
+    "agents/",
     "prompts/",
     "gjc/",
     "skills/",
+    "upstream/omp-19.4.5-guarded-message.patch",
     "README*.md"
   ],
   "scripts": {
@@ -41,9 +31,13 @@
     "test:gjc": "bun test gjc/index.test.ts gjc/behavior.test.ts gjc/host-fixture.test.ts gjc/host-check.test.ts",
     "test:gjc:prepare": "bun gjc/prepare-host.ts",
     "test:gjc:host": "bun gjc/host-check.ts",
+    "lint:tests": "bun skills/programming/scripts/typescript/check-test-junk.ts --git-files .",
+    "check": "bun run lint:tests && bun run typecheck && bun test",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"
+    "test:host": "bun tests/run-host-checks.ts",
+    "test:host:release": "bun tests/github-release-host-check.ts",
+    "test:host:guarded-goal": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

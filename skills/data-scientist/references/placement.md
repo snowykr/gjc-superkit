@@ -62,6 +62,8 @@ so the resident table is the working set, not the raw file.
   ```
 
   Parquet can push down projections/predicates and prune row groups; CSV generally requires scanning the stream. Confirm the actual format/protocol and preinstalled httpfs before claiming reduced network reads.
+- For data in a database, aggregate in its SQL at the reader's required grain. Return the result
+  rather than dumping the table, and report what was actually read remotely.
 - Data on another machine you can execute on (a remote worker with more RAM, a box closer
   to the data): run the query there and return the aggregate. A group-by result is
   kilobytes; the source is gigabytes.

@@ -1,32 +1,6 @@
-# Native Mnemopi operations and report contract
+# Reflection report contract
 
-Read [reflection](../SKILL.md). Source: the upstream reflection persona, translated to tool-backed Mnemopi rather than memory Git/filesystem tiers.
-
-## Known exposed operations
-
-These are the actual tool shapes exposed during this port. Check the live schema again at activation because a host can expose a different set.
-
-```js
-recall({ query: qualifiedTopicQuery });
-reflect({ query: historySynthesisQuestion, context: relevantReviewContext });
-retain({ items: [{ content: supportedDurableFact, context: sourceAndScope }] });
-memory_edit({ op: "update", id: retrievedMemoryId, content: correctedSupportedFact });
-```
-
-`reflect` context is optional. `retain` items support content/context and, when available, scope; do not guess scope semantics beyond the exposed contract. `memory_edit` has `op: "update" | "forget" | "invalidate"`, actual `id`, optional `content`, `importance` and `replacement_id`. Use replacement_id only when a successfully stored replacement returned that actual id. Tool output is authoritative; do not assume retain's result format or derive ids from text paths.
-
-Recall before retaining or editing. Qualify queries by project/user/topic so another project's similarly named fact does not become a correction target. Store explicit statements with provenance and uncertainty; an episode is not a rewritten system instruction. No raw database, memory filesystem, git tree, `system/` tier, or `$MEMORY_DIR` operation is needed or permitted.
-
-## Capability-gated learning and managed skills
-
-Native learned-workflow management is an optional host capability, not guaranteed. Check the live tool inventory and schema before constructing a call; do not infer availability or arguments from another host or role. Extension, deprecation and split describe workflow decisions, not API actions. Managed skills belong only in the host-owned managed store; read their actual definitions and establish ownership first. Never edit user-authored/project/installed skills as a substitute. Check the receipt and discovery result rather than assuming a write succeeded.
-
-- If a learned-workflow capability is exposed, provide only the supported evidence/workflow fields and check whether it persists or only proposes a learning. A proposal is not a write receipt.
-- If a management capability is exposed, inspect the existing skill and establish it is agent-owned learned memory before modification. Use only supported operations/fields. The labels update/extend/deprecate/split/create are workflow decisions, not guaranteed method or argument names.
-- If ownership, persistence, or a required operation cannot be established, return a concrete proposal/capability gap. Do not patch an installed or user-authored SKILL.md, edit system prompts, invent a manager, or start a memory daemon.
-- If useful, retain the supported durable workflow lesson as ordinary memory when managed-skill persistence is unavailable. Clearly report that this is a memory episode, not an installed executable skill.
-
-Prefer one surgical update/extension over a new near duplicate. Deprecation/splitting must preserve actual supported crosslinks and cannot remove a user-authored skill. A new learned procedure needs trigger, repeatable steps, real command/tool contracts, verification and pitfalls. Only promise reusable assets when the native managed store actually created and exposes them.
+Use the [reflection workflow](../SKILL.md) for evidence and persistence decisions. The schema below describes the report, not native tool inputs or available operations.
 
 ## Reflection JSON receipt schema
 
@@ -77,20 +51,10 @@ Prefer one surgical update/extension over a new near duplicate. Deprecation/spli
 
 Only successful observed writes belong in memoryChanges/skillChanges. Record failed or unavailable operations in issues; intended changes are not completed ones. An unavailable returned memory id is null and the actual success receipt explains that limitation. A no-op has empty changes, skill operation none, skipped reasons, and no commit.
 
-## Native task example
+## Draft a managed workflow
 
-These values are assembled by the lead from approved transcript coverage, real schemas, and allowed native persistence scope.
+Use only for an evidence-backed, reusable multi-step procedure. Prefer a minimal revision of an existing, owned learned workflow over a competing definition. If a simple fact or preference is enough to change the next action, do not draft a workflow.
 
-```js
-await tool.task({
-  context: boundedEvidenceAndPersistenceScope,
-  tasks: [{
-    name: "DurableReflection",
-    task: selfContainedReflectionAssignment + "\nReturn JSON matching: " + JSON.stringify(reflectionReportSchema),
-    solutionSpace: "Assess which corrections, facts and procedures generalize; no persistence is valid when evidence is ephemeral or already captured.",
-
-  }]
-});
-```
-
-The assignment includes the actual skill path, transcript coverage, no-question child contract, no further delegation, no system/user-skill edits, required API schemas and stop condition. Omit agent for default; select only listed actual roles. Record returned child ids and follow the skill's native wait contract and pending-set collection procedure, never a fake wave barrier or automatic second process. Reconcile every terminal output by actual id and validate the strict payload before the lead claims persistence.
+1. Write a description that distinguishes a real trigger from the nearest non-trigger, then order the instructions by inputs, decisions, authorized actions, observable proof and when to stop. Use real supported tools, not invented schemas or companion files. Keep private excerpts and task-specific identifiers out of the draft.
+2. Walk one supported case and the nearest adjacent non-case from the supplied evidence; record where the new steps change the result and what stays unchanged. Preserve useful metadata and unrelated instructions. Use only supported fields and linkage; do not emulate an absent field by writing files.
+3. A draft is not installation. With confirmed ownership and authorized persistence, submit at most one supported operation and inspect the receipt and read-back as described by [Reflection](../SKILL.md). Otherwise report the proposal and capability gap without calling it saved.

@@ -1,6 +1,7 @@
 ---
 name: super-research
 description: "Explicit saturation research or deep investigation with research axes, independent evidence, counter-evidence, claim-graph gating, and a cited deliverable."
+disable-model-invocation: true
 argument-hint: "<research-topic>"
 metadata:
   short-description: Saturation research, claim verification, and cited synthesis
@@ -45,9 +46,9 @@ When an enclosing loop or execution plan already owns continuation, link the res
 
 Cover each meaningful axis and source territory; scale breadth to the question rather than a worker/query quota. Resolve ambiguous products, people, codenames and versions against a canonical first-party identity before using them as premises.
 
-Choose source access explicitly, including when this skill is invoked directly without the shared SUPER policy. Discover unknown sources with `web_search` and retrieve known static pages, PDFs, feeds and public APIs with `read`. Before reading JavaScript-rendered content, driving controls, capturing page evidence or accessing an authorized account view, read [browser](../browser/SKILL.md) and its applicable references, then use the active host-selected browser. For blocked or incomplete sources, historical copies and platform-specific readers, read [ultimate-browsing](../ultimate-browsing/SKILL.md). Preserve its archive timestamps, proxy trust and account/privacy boundaries; a challenge page or HTML shell is not the requested source.
+Choose source access explicitly, including when this skill is invoked directly without the shared SUPER policy. Discover unknown sources with `web_search` and retrieve known static pages, PDFs, feeds and public APIs with `read`. Before reading JavaScript-rendered content, driving controls, capturing page evidence or accessing an authorized account view, read [browser](../browser/SKILL.md) and its applicable references, then use the active host-selected browser. For blocked, incomplete, historical or platform-specific sources, use [source evidence](../browser/references/source-evidence.md) to verify coverage and provenance.
 
-For delegated web collection and expansion, put the applicable source-access skill paths in the assignment itself, together with source URLs/territory, required account or tab state, permitted actions and the evidence to return. A browser assignment follows [delegated page work](../browser/SKILL.md#delegated-page-work); workers do not inherit the lead's loaded skills, SUPER policy, browser handle or permissions. Select a worker whose actual tools can perform the required observation, or keep that observation with the lead. Collection workers research their assigned axis and return evidence; they do not activate this orchestration workflow or create another journal.
+For delegated web collection and expansion, give the child its source URLs or territory, applicable source-access references, permitted actions and expected evidence. For browser assignments follow [delegated page work](../browser/SKILL.md#delegated-page-work), or keep the observation with the lead if no worker can perform it. Collection workers research their axis and return evidence; they do not activate this orchestration workflow or create another journal.
 
 For a browser-derived claim, inspect the rendered material and relevant document/frame or scroll region, then retain attributable text/HTML, response evidence or screenshots as the claim requires. Record the actual URL, access time, browser/backend, account scope and page state with the observation. A visible excerpt does not establish the unseen rest of a long page or paginated dataset. Preserve relevant captures privately through the host's file tools, release owned tabs after collection, and return precise access/coverage gaps. Rendered HTML can be supplied to the existing format extractor as a saved file; do not invent a browser snapshot/import command.
 

@@ -4,8 +4,9 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPreset } from "../presets";
+import { renderPreset } from "../src/request/presets";
 import { assertParentRouting, childModels, parentModel, provider, systemText, type Observation, type Payload } from "./fixtures/child-preset-provider";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 type Role = keyof typeof childModels;
 const roles = Object.keys(childModels) as Role[];
@@ -54,6 +55,7 @@ const server = Bun.serve({
   async fetch(request) {
     try {
       const url = new URL(request.url);
+      if (request.method === "GET") return loopbackModelCatalog(url.pathname, [parentModel, ...Object.values(childModels)]);
       assert.equal(request.method, "POST");
       if (url.pathname === "/observe") {
         observations.push(await request.json() as Observation);
@@ -235,7 +237,7 @@ try {
   });
   assert.equal(childRequests.get("task")!.length, 2, "worker must execute real eval and receive its result");
   console.log(JSON.stringify({ status: "PASS", requests: requests.length, scenarios: summaries,
-    assertions: ["shared worker selection reaches parent system policy and task help", "native default worker, sonic and scout spawn through eval tool.task", "complete shipped model profiles", "exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
+    assertions: ["worker selection appears once in the parent system policy; task help retains specialist guidance", "native default worker, sonic and scout spawn through eval tool.task", "complete shipped model profiles", "exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
     limitations: ["Scripted local responses verify host transport, not model obedience", "Model refresh/fallback and custom-template rejection are covered by unit tests"],
   }, null, 2));
 } finally {

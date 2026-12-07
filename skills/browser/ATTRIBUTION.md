@@ -14,7 +14,7 @@ by the original documentation do not replace the license for that documentation.
 | Upstream source | Native destination and treatment |
 | --- | --- |
 | `SKILL.md` | `SKILL.md`: state-based connection choice, fresh observe/action/verification, actual lifecycle and authorization |
-| `references/commands.md` | `references/commands.md`: OMP helper signatures, IDs/refs, run/evaluate and backend restrictions |
+| `references/commands.md` | Native `help://eval/browser` owns the API and backend contract; local references keep only workflow guidance and operational caveats |
 | `references/install.md` | `references/lifecycle.md`: optional native relay installation, explicit approval, no hidden profile/security mutations |
 | `references/remote.md` | `references/lifecycle.md`: actual configured CDP/relay transports and secure remote prerequisites; no BrowserSkill pairing claims |
 | `references/owned-engine/README.md` | Skill and lifecycle references: managed/shared versus explicitly isolated state, no assumed user login |
@@ -28,15 +28,20 @@ The browser-related sections of upstream `packages/prompts-core/prompts/ultrawor
 are represented by the shared native browser guidance and the existing local SUPER workflow pointers.
 They do not add another model-specific execution policy. Debugging, frontend, review-work,
 SUPER Run, SUPER mode, SUPER Loop, visual-qa and visualize retain their own deliverables while routing
-page work through this skill; native desktop work uses the shipped `computer-use`
-skill and OMP's native Eval `computer` prelude.
+page work through this skill; native desktop work follows OMP's native Eval `computer`
+contract (`help://eval/computer`).
 
 ## Workflow integration audit (2026-11-11)
 
 The audit classified 69 browser-bearing instruction documents at the same OMO pin: 46 shared-skill
 documents, 9 Senpi skill documents and 14 core prompt variants (27 entrypoints and 42 references).
-This is the browser-integration inventory; the complete 21-reader reference map remains in
-`ultimate-browsing/ATTRIBUTION.md`. Native command/skill loading was exercised with OMP 18.18.7.
+Native command/skill loading was exercised with OMP 18.18.7.
+
+[Source evidence](references/source-evidence.md) keeps the source validation, archive provenance,
+and platform and media boundaries informed by
+[OMO's source-reading skill at the same pin](https://github.com/code-yeongyu/oh-my-openagent/tree/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/ultimate-browsing).
+The instructions were rewritten; the shared [Sustainable Use License](LICENSE.md) still applies.
+No upstream reader engine, platform scraper, credential helper or external reader is bundled.
 
 | Source territory | Native integration and deliberate adaptation |
 | --- | --- |
@@ -48,8 +53,8 @@ This is the browser-integration inventory; the complete 21-reader reference map 
 | Core `atlas/*` QA hints and `ultrawork/*` variants | Native browser/review guidance and explicit delegated briefs; no `/playwright` alias, new Atlas role or competing execution policy |
 | Shared `git-master/SKILL.md` attachment instructions | Authorized ordinary GitHub attachment UI in `references/human-handoff.md`; no CSRF/cookie extraction, private upload endpoint reconstruction or automatic publishing; no new git workflow command |
 
-Planning and hyperplan entrypoints also carry the conditional source-access contract so their
-own native skill invocations and fresh perspective workers can resolve required web evidence.
+The planning entrypoint also carries the conditional source-access contract so native skill
+invocations and delegated evidence readers can resolve required web evidence.
 Static URLs still use `read`; research's upstream browser-for-every-source rule, worker quotas and
 legacy team/load-skills APIs are not copied. Browser instructions do not implicitly activate SUPER.
 Original snapshot/import CLI commands are not invented where the local report tools do not expose
@@ -63,7 +68,10 @@ identify real capability gaps.
 
 ## Native contract refreshes
 
-The current update uses **OMP v19.1.0** at
+The duplicate shipped command manual was retired against the live **OMP 19.4.3**
+`help://eval/browser` contract. This was a documentation cut, not a runtime or authorization change.
+
+The earlier **OMP v19.1.0** refresh used
 [`a7135b8f31826c878734388b648f52bed8da436e`](https://github.com/can1357/oh-my-pi/tree/a7135b8f31826c878734388b648f52bed8da436e),
 not a new OMO browser import.
 

@@ -1,6 +1,7 @@
 ---
 name: super-plan
 description: "Writes one grounded, decision-complete work plan before implementation. Use only for an explicit super-plan request or a plan-before-implementation request; bare SUPER does not activate it."
+disable-model-invocation: true
 argument-hint: "<planning-request>"
 metadata:
   short-description: Ground decisions, review the plan, and hand it to SUPER Run
@@ -8,7 +9,7 @@ metadata:
 
 # SUPER Plan
 
-Produce one decision-complete plan. Outside native plan mode, use `doc/plans/<slug>.md` and its durable draft at `doc/drafts/<slug>.md`; approval of the approach authorizes plan creation only. In native plan mode, the lead writes the canonical `local://<slug>-plan.md` using the host's plan format, keeps planning/review state in `local://<slug>-draft.md`, and uses [native plan submission](../super-loop/references/omp-contract.md#native-plan-submission). Do not create `doc/` artifacts or request plan approval through ask/chat in that mode. Children investigate and return proposed content under their read-only completion contract; the lead alone writes the artifacts. Planning never authorizes product changes or delegated implementation. Execution follows the user's request and any required native approval.
+Produce one decision-complete plan. Use `doc/plans/<slug>.md` with its draft at `doc/drafts/<slug>.md`, or use [session-local native plan artifacts](references/full-workflow.md#native-plan-mode-artifacts) when native plan mode is active. Planning does not authorize product changes or delegated implementation.
 
 Use the [host authority boundary](../super-loop/references/omp-contract.md) for model guidance, native permissions and execution modes. This workflow adds planning artifacts and evidence requirements.
 
@@ -18,9 +19,9 @@ Identify affected users or consumers, the requested ideal state (`IS-n`), and th
 
 Research discoverable facts before asking. For each remaining fork, distinguish an evidence-backed ordinary default from an owner decision: a material product contract, external constraint, irreversible consequence or unapproved spend cannot be silently chosen. State the recommendation, its reason and what changes with the answer. Do not manufacture questions about constraints already settled by the request or repository.
 
-For external evidence, use `web_search` for discovery and `read` for known static sources. Read `skill://browser` when the fact requires rendering, interaction or an authorized account view; read `skill://ultimate-browsing` for blocked/incomplete sources, archives or platform-specific reading. These conditional reads also apply on direct native skill activation; they do not select an execution workflow.
+For external evidence, use `web_search` for discovery and `read` for known static sources. Read `skill://browser` when the fact requires rendering, interaction or an authorized account view; read `skill://browser/references/source-evidence.md` for blocked, incomplete, historical or platform-specific sources. These conditional reads also apply on direct native skill activation; they do not select an execution workflow.
 
-When delegating such evidence gathering, include the required skill/reference paths in the child's brief, its exact source question, allowed reads/actions, required browser capability and authorized public/account state, ownership of any tab, and the citations or captures to return. Parent policy and Eval handles are not inherited capability. Preserve read-only planning and native child permissions; unavailable required access remains an evidence gap.
+For delegated evidence gathering, give the child its exact source question, needed references, allowed reads and expected citations or captures. Apply [delegated page work](../browser/SKILL.md#delegated-page-work) to browser assignments within read-only planning permissions; unavailable required access remains an evidence gap.
 
 Record `intent: clear|unclear` and follow the matching reference:
 
@@ -31,14 +32,14 @@ If the distinction itself matters and remains ambiguous, ask one focused questio
 
 ## Approve, produce, review
 
-Follow [artifact and plan-review details](references/full-workflow.md). Outside native plan mode, present the grounded approach and adopted assumptions before creating the final plan; record `status: awaiting-approval` and the next action in the draft. An absent response is not approval; resume the pending decision. An explicit no-plan `/super-run` request already authorizes its prerequisite plan without another generic approval gate. In native plan mode, write and review the canonical local plan first, then submit its slug through native `propose`; prerequisite planning does not bypass that approval route.
+Follow the [approach and approval gate](references/full-workflow.md#grounded-approach-and-approval) outside native plan mode, or the [native artifact and submission flow](references/full-workflow.md#native-plan-mode-artifacts) in native plan mode.
 
 Outside native plan mode, use the existing [scaffold script](scripts/scaffold-plan.mjs), whose [templates](scripts/plan-templates.mjs) define the output schema. Preserve its section names, checkbox grammar and durable fields. In native plan mode, use the host's required format instead of the scaffold; carry the same decisions, dependencies, acceptance and review evidence in permitted sections. The executor must not need the interview context.
 
 Plan independent work together, spell out shared resources and the reason for every ordering edge, and plan shared setup once. Cite the evidenced cause and exact scope of any retry, timeout, lock, skip or cap; if the cause is unknown, diagnosis blocks the fix. Require deterministic timing and fault checks where relevant. Apply the [dependency and evidence rules](references/full-workflow.md#dependencies-and-verification-evidence) in either plan format.
 
-Adversarial **plan** review is default-on unless the user explicitly declines it. A high-accuracy/deep-review request sets `review_required: true`, including on an existing plan; answering more carefully is not a substitute. This reviews the completeness and feasibility of the plan, not a code diff. Use fresh read-only plan assessment under current OMP, not a code-review role selected for its name. Record the exact plan identity, findings and review result; apply the convergence rules in the reference.
+Adversarial **plan** review is default-on unless the user explicitly declines it. A high-accuracy/deep-review request sets `review_required: true`, including on an existing plan; answering more carefully is not a substitute. This reviews the completeness and feasibility of the plan, not a code diff. Use fresh read-only plan assessment under current OMP, not a code-review role selected for its name. Record the exact plan identity, findings and review result under the [plan review rules](references/full-workflow.md#gap-analysis-and-adversarial-plan-review).
 
 ## Deliver
 
-Outside native plan mode, return the plan path, approach, affected-user outcome, actual implementation/final-verification task counts, important defaults and review disposition. Identify unresolved decisions honestly. Handoff is [SUPER Run](../super-run/SKILL.md): `/super-run <plan-name>` only when the user requests execution. In native plan mode, submit the reviewed canonical local plan through native `propose`; the user's execution selection owns the next step and does not itself select a durable SUPER workflow. When the user already selected SUPER Run, record that ownership and the local plan URI in Context before review/proposal so a fresh execution context retains it. After native approval, that workflow accepts the exact URI and keeps progress in Boulder without changing the approved plan. Planning alone never starts implementation.
+Deliver the plan and review result under the [handoff contract](references/full-workflow.md#handoff). Carry any explicit execution request forward without treating plan creation as execution approval.

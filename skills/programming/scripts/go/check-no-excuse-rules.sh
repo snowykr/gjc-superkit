@@ -27,6 +27,12 @@ is_test_file() {
     return 1
 }
 
+# Go's columns are byte offsets, even in a multibyte locale.
+set_code_prefix() {
+    local LC_ALL=C
+    printf -v code_only '%s' "${1:0:$2}"
+}
+
 files=()
 for file in "$@"; do
     [ -f "$file" ] || continue
@@ -49,8 +55,13 @@ if ! source_info=$(GO111MODULE=off GOENV=off GOFLAGS= GOTOOLCHAIN=local go run "
 fi
 
 for file in "${files[@]}"; do
-    read -r is_main pure_loc size_ok
+    # Three metadata fields followed by ordered line:byte-offset:exempt records.
+    read -r -a info
+    is_main="${info[0]}"
     [ "$is_main" != generated ] || continue
+    pure_loc="${info[1]}"
+    size_ok="${info[2]}"
+    comment_index=3
 
     if [ "$pure_loc" -gt 250 ]; then
         if [ "$size_ok" = true ]; then
@@ -74,13 +85,15 @@ for file in "${files[@]}"; do
         line_no=$((line_no + 1))
         line="$raw_line"
 
-        # Strip line comments before pattern checks
-        # (block comments are not handled — keep the rules robust to that limitation).
-        code_only="${line%%//*}"
-
-        # ── Exemption marker: // no-excuse-ok: <reason> ──────────────────
-        if [[ "$line" =~ //[[:space:]]*no-excuse-ok:[[:space:]]*.+ ]]; then
-            continue
+        code_only="$line"
+        comment="${info[$comment_index]-}"
+        if [ "${comment%%:*}" = "$line_no" ]; then
+            comment_index=$((comment_index + 1))
+            if [ "${comment##*:}" = true ]; then
+                continue
+            fi
+            offset_and_flag="${comment#*:}"
+            set_code_prefix "$line" "${offset_and_flag%%:*}"
         fi
 
         # ── Rule: no `_ = err` (silent error swallow) ────────────────────

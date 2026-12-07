@@ -1,7 +1,6 @@
 # Ghidra — Decompile Binaries Into Readable C
 
-Use this specialist only when its capability exists and answers the current hypothesis. Probe its installed executable/version before commands; read [OMP DAP](dap.md) for structured debugging and [setup](../methodology/00-setup.md) for bounds/ownership. Long commands use native async bash. GUI operations require skill://computer-use.
-
+Follow the [shared debugger workflow](../../SKILL.md#load-references-only-when-needed) and [cleanup policy](../methodology/09-cleanup.md).
 
 **https://github.com/NationalSecurityAgency/ghidra**
 
@@ -196,9 +195,3 @@ Treat these as part of the journal. If you end up promoting this Ghidra project 
 - You just need strings. `strings -n 8` is faster.
 
 Ghidra is the right tool when you need to **read the logic** of a binary you don't have source for.
-
----
-
-## Cleanup
-
-Walk the journal: stop only the owned process/session, detach from attached user targets, revert only owned hooks/settings and remove only exact owned scratch project/script paths. Preserve requested artifacts. Verify actual session/process state and [cleanup receipts](../methodology/09-cleanup.md); no pkill-by-name or wildcard deletion.

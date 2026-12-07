@@ -1,6 +1,10 @@
 # Code Smells — Full Reference
 
-When any of these smells is detected, **STOP and re-examine your design.** A code smell is not a syntax error — it is a signal that the current structure deserves a second look. The correct response is to assess whether `/refactor` is warranted, fix the smell, or document a SPECIFIC justification for carrying it. "It's fine" is not a justification.
+When any of these smells is detected, **STOP and re-examine your design.** A code smell is not a syntax error — it is a signal that the current structure deserves a second look. Fix an in-scope smell or document a specific justification for carrying it. "It's fine" is not a justification.
+
+## Scoped structural cleanup
+
+Name the authorized path, the structure to improve, and the inputs, outputs and side effects that must stay the same. Find the owning decision and real callers; establish a baseline with the existing behavior checks before editing. Delete only proven dead or redundant paths, then fix duplicated decisions or split cohesive units by responsibility. If a cutover changes a supported contract, stop treating it as cleanup and use [change-risk review](../../review-work/references/change-risk.md). Rerun the relevant baseline checks at the same boundary on the final code and report any unverified behavior. Unrelated smells remain findings.
 
 ---
 

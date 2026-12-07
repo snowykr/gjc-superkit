@@ -1,10 +1,12 @@
-# GJC 0.22.3 native Astra/Sol extension
+# GJC native Astra/Sol extension
 
 Canonical fork: <https://github.com/snowykr/gjc-superkit>, preserving the history
 of <https://github.com/dbc-hbin/omp-superkit>. This is an extension for an
-**existing official GJC 0.22.3 installation**, not another GJC distribution.
-It does not install OMP's SUPER, Prewalk, code mode, skills, or workflow catalog
-into GJC. The original OMP entry point remains separate and unchanged.
+**existing official GJC installation**, not another GJC distribution.
+It does not install OMP's SUPER, Prewalk, code mode, skills, workflow catalog,
+release checker, or provider workflows into GJC, and it adds no GJC network,
+authentication, or credential authority. The original OMP entry point remains
+separate and unchanged; GJC 0.22.3 loads only the native `gjc.extensions` route.
 
 ## What changes
 
@@ -40,8 +42,11 @@ Model switches are evaluated afresh each turn. GJC rebuilds the baseline before
 the hook, so neither repeated target turns nor switching away retain a prior
 addition. Main/sub roles come only from `ctx.sessionMetadata`, not prompt text.
 Unknown or contradictory contracts leave the host prompt alone with a bounded
-warning. An unsupported host version fails extension activation visibly, without
-changing GJC or registering a partial handler.
+warning. Activation requires the native event-registration API, not an exact GJC version.
+Each turn validates the prompt blocks, session role and live tool view before
+adding guidance. `gjc update` therefore does not require updating a version
+allowlist. Future breaking API changes can still prevent loading or leave a turn
+unchanged; accepting a version is not proof of compatibility with every release.
 
 ## Install once into ordinary user-global extension discovery
 
@@ -50,20 +55,22 @@ is not that authorization. Review a complete verified commit and license first;
 do not substitute a moving branch, short hash or unverified example revision.
 No live installation is performed by this implementation's tests.
 
-1. Confirm the existing official `gjc --version` is exactly `0.22.3`. Do not
-   downgrade a live installation to satisfy this guide.
+1. Check `gjc --version`. No release-number gate or downgrade is required.
+   The pinned CI fixture verifies 0.22.3; use the isolated local-binary check below
+   to verify the installed host after an update.
 2. Clone the canonical fork into a **new private staging directory outside any
    extension discovery directory**, check out the full verified commit, inspect
    the complete diff and `git status --short`. Preserve any existing files.
 3. Identify the existing installation's selected user agent directory. Its
    default is `~/.gjc/agent`; a configured profile can differ. Do not guess a
    different profile, inspect credentials or change authentication/settings.
-4. With GJC stopped, move that reviewed checkout into a new, absent
+4. Move that reviewed checkout into a new, absent
    `<selected-user-agent-dir>/extensions/gjc-superkit/`. Do not merge into an
    existing checkout, follow an untrusted redirected directory or overwrite user
    files. Keep the checkout and ancestors owned by the intended account and not
-   writable by other principals. No dependency install or build is needed by the
-   extension; GJC loads its TypeScript natively.
+   writable by other principals. Existing sessions must be restarted to load the
+   new extension; do not hot-reload code into active sessions. No dependency install
+   or build is needed by the extension; GJC loads its TypeScript natively.
 5. Start ordinary `gjc` in the intended workspace and select Astra/Sol normally.
    Restart existing sessions after installing or updating extension code.
 
@@ -80,9 +87,11 @@ GJC 0.22.3's native user discovery resolves this field instead of the repository
 OMP `index.ts`; the independent `omp.extensions` field is retained for OMP.
 Keep the complete reviewed checkout/package. The released loader mirrors static
 imports before TypeScript erasure, including the original prompt's type-only
-`PresetOptions` import: `presets.ts` and its `prompts/models` source closure must
-remain present. Those type-source files do not activate another model profile or
-an OMP workflow. A hand-pruned copy of just `gjc/index.ts` is not this package.
+`PresetOptions` import at `src/request/presets.ts`: that relocated file and its
+`prompts/models` source closure must remain at their checkout paths. Those
+source files do not activate another model profile, an OMP release checker,
+provider workflow, network transport, or authentication path. A hand-pruned
+copy of just `gjc/index.ts` is not this package.
 Do not load both the package and its entry file separately. Project-local native
 extension modules are deliberately filtered by this release: placing the repo in
 `<project>/.gjc/extensions` is **not** an equivalent automatic installation.
@@ -110,8 +119,12 @@ artifacts are not touched or migrated by this extension.
 
 ## Source fidelity, adaptations and omissions
 
-The source pin is `81fbf9dc3356390b7efdc4bb113deec710ddf9dd` in the preserved
-upstream history. `gjc/behavior.ts` uses the actual
+The reviewed source pin is `710f1d6726d1199f727734cc3db67fff3d6b06e0` in the
+preserved upstream history. Its `prompts/models/gpt-6.2.ts` body is unchanged
+from `81fbf9dc3356390b7efdc4bb113deec710ddf9dd`; that reviewed revision moved
+only the type-only `PresetOptions` import to `../../src/request/presets`, and
+`shared-prompt.js` plus `execution-tooling.js` are unchanged. `gjc/behavior.ts`
+uses the actual
 [`gpt62Body`](../prompts/models/gpt-6.2.ts), including its imported specialist and
 verification text from `shared-prompt.js`, rather than maintaining a shortened
 parallel prompt. The verbatim MIT notice remains in [`LICENSE`](LICENSE) and
@@ -125,10 +138,15 @@ truthful evidence and final reporting remain source-derived. Host-specific
 routing/communication, tool naming and specialist completion follow actual GJC
 contracts. App-only wording is not selected without genuine surface metadata.
 OMP's surrounding transport/workflow scaffolding is not imported as a foreign
-execution engine. See the inventory and source for each exact adaptation and
-omission; none is a new tool, role, permission or workflow.
+execution engine, including its release checker and provider request workflows;
+this extension opens no new network, authentication, or credential authority.
+See the inventory and source for each exact adaptation and omission; none is a
+new tool, role, permission or workflow.
 
 ## Verification
+
+Use Bun 1.4.4 or newer for repository development checks, matching the upstream
+and native CI jobs. This does not replace or upgrade an existing GJC binary.
 
 ```bash
 bun install --ignore-scripts
@@ -138,9 +156,31 @@ bun gjc/prepare-host.ts
 bun run test:gjc:host
 ```
 
-The last two commands obtain and run an **isolated test fixture** of the official
+To verify the existing local host without downloading, replacing or downgrading it:
+
+```bash
+bun gjc/host-check.ts --binary /absolute/path/to/gjc
+```
+
+This explicit opt-in accepts an owned, non-symlink executable and records its
+SHA-256, size and actual version. It uses the same isolated profiles and loopback
+scenarios, not the live user profile or provider credentials. Unlike the default
+pinned fixture, it does not authenticate the binary against a published release
+digest: the supplied executable is trusted by the operator. Run it again after
+host updates when compatibility evidence is needed.
+
+The local-binary harness has also passed on official GJC 0.22.4, darwin-arm64:
+ordinary Astra/Sol tool turns, non-target preservation, a genuine task child,
+and ACP live switching all passed with complete additive guidance and unchanged
+host blocks. This is process-level integration evidence, not an interactive TUI
+or external-model quality claim.
+
+The last two default commands above obtain and run an **isolated test fixture** of the official
 Linux x64 0.22.3 release inside ignored `.gjc-native-fixture/`; they do not install,
-replace or launch the user's active GJC. The binary is pinned by SHA-256 before
+replace or launch the user's active GJC. The fixture copies the relocated
+`src/request/presets.ts` and its `prompts/models` closure at identical nested
+paths, while the root OMP entry stays poisoned and every authenticated or
+network-capable OMP workflow stays unloaded. The binary is pinned by SHA-256 before
 execution. Scratch profiles/workspaces and a deterministic loopback provider are
 new and isolated; no provider credentials or paid inference are used. Unit
 coverage is separate from real process/loader/provider-wire/tool execution

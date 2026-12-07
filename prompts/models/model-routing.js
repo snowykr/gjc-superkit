@@ -9,7 +9,6 @@ import {
   isDeepseekV4FlashModel,
   isDeepseekV4ProModel,
   isGlm52Model,
-  isGlm53Model,
   isGpt62Model,
   isGpt6FamilyModel,
   isGrok45Model,
@@ -19,6 +18,7 @@ import {
   isKimiK27Model,
   isKimiK28Model,
   resolveSWEPreset,
+  usesGlm53Preset,
 } from "./model-matchers.js";
 
 const CLAUDE_PRESET_VERSIONS = new Set([
@@ -72,7 +72,7 @@ function resolveModelAlias(model, claudeCorroboration) {
   if (isKimiK26Model(model)) {
     return "kimi-k2-6";
   }
-  if (isGlm53Model(model)) {
+  if (usesGlm53Preset(model)) {
     return "glm-5.3";
   }
   if (isGlm52Model(model)) {

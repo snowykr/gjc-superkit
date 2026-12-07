@@ -1,23 +1,23 @@
-// Real-process integration check for the pinned public GJC 0.22.3 release.
+// Real-process integration check for the pinned release or --binary /absolute/path.
 //
 // The harness copies the ordinary extension into a temporary native user
-// profile, launches the released binary with a minimal fixture-only
+// profile, launches the selected binary with a minimal fixture-only
 // environment, and proves package-manifest autoload, provider-wire preservation,
 // model gating, tool execution, and genuine task subagent metadata. It never
 // imports, installs, or activates an SDK and never reads a user profile,
 // credential, or real provider payload.
 import { strict as assert } from "node:assert";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 import {
+  assertLocalBinaryPath,
   ensureFixtureRoot,
-  fixtureBinaryPath,
   fixtureRoot,
-  HOST_GJC_VERSION,
   relativeFixturePath,
   verifyFixtureBinary,
+  verifyLocalBinary,
   type VerifiedFixtureBinary,
 } from "./host-fixture.ts";
 
@@ -1045,10 +1045,27 @@ async function copyFixtureSource(packageDir: string, repositoryRoot: string): Pr
     await copyFile(join(repositoryRoot, source), destination);
   }
   // The released loader mirrors static `from` specifiers before TypeScript
-  // erasure, including gpt-6.2.ts's type-only PresetOptions import. Match the
-  // shipped checkout's type-source closure too; no OMP entry or skill executes.
-  await copyFile(join(repositoryRoot, "presets.ts"), join(packageDir, "presets.ts"));
+  // erasure, including gpt-6.2.ts's type-only PresetOptions import from
+  // ../../src/request/presets. Copy that relocated source at the identical
+  // nested path plus its prompts/models source closure; no OMP entry, release
+  // checker, provider workflow, network transport or auth module executes.
+  const presetsSource = join(repositoryRoot, "src/request/presets.ts");
+  const presetsTarget = join(packageDir, "src/request/presets.ts");
+  await mkdir(join(presetsTarget, ".."), { recursive: true });
+  await copyFile(presetsSource, presetsTarget);
   await cp(join(repositoryRoot, "prompts/models"), join(packageDir, "prompts/models"), { recursive: true });
+  for (const relative of [
+    "src/request/presets.ts",
+    "prompts/models/gpt-6.2.ts",
+    "prompts/models/shared-prompt.js",
+    "prompts/models/catalog.js",
+    "prompts/models/execution-tooling.js",
+  ]) {
+    await access(join(packageDir, relative));
+  }
+  // The obsolete root presets path must stay absent so a stale copy cannot
+  // satisfy the relocated import and hide an incomplete closure.
+  await assert.rejects(access(join(packageDir, "presets.ts")), { code: "ENOENT" });
 }
 
 async function installSuperkit(repositoryRoot: string, profile: string): Promise<void> {
@@ -1246,7 +1263,12 @@ function observationsFor(
   return observations.filter(observation => observation.runId === runId && observation.kind === kind);
 }
 
-function validateObservations(run: RunState, observations: readonly Observation[], captures: readonly WireCapture[]): {
+export function validateObservations(
+  run: RunState,
+  observations: readonly Observation[],
+  captures: readonly WireCapture[],
+  hostVersion: string,
+): {
   kinds: string[];
   baselineBlocks: Record<string, number>;
   additions: Record<string, number>;
@@ -1269,7 +1291,7 @@ function validateObservations(run: RunState, observations: readonly Observation[
     }
     pairs[kind] = expectedForKind.length;
     for (const observation of group) {
-      if (observation.version !== HOST_GJC_VERSION) {
+      if (observation.version !== hostVersion) {
         fail("observation-version", `${run.label}/${kind} observed an unexpected extension host version.`);
       }
       if (typeof observation.modelId !== "string" || observation.modelId.length === 0) {
@@ -1486,8 +1508,20 @@ function validateAcpWire(run: RunState, captures: readonly WireCapture[]): {
   };
 }
 
+export function parseHostCheckArgs(args: readonly string[]): { binary?: string } {
+  if (args.length === 0) return {};
+  if (args.length !== 2 || args[0] !== "--binary") {
+    fail("arguments", "Usage: bun gjc/host-check.ts [--binary /absolute/path]");
+  }
+  const binary = args[1]!;
+  assertLocalBinaryPath(binary);
+  return { binary };
+}
+
 async function main(): Promise<void> {
-  const binary = await verifyFixtureBinary();
+  const options = parseHostCheckArgs(process.argv.slice(2));
+  const binary = options.binary === undefined ? await verifyFixtureBinary() : await verifyLocalBinary(options.binary);
+  const gjcVersion = binary.version.slice("gjc/".length);
   await ensureFixtureRoot({ create: false });
   const repositoryRoot = join(import.meta.dir, "..");
   const root = await mkdtemp(join(fixtureRoot(), "host-check-"));
@@ -1631,7 +1665,7 @@ async function main(): Promise<void> {
     const runSummaries = runs.map(run => {
       const observations = observationsByRun.get(run.runId) ?? [];
       const captures = wireByRun.get(run.runId) ?? [];
-      const observationSummary = validateObservations(run, observations, captures);
+      const observationSummary = validateObservations(run, observations, captures, gjcVersion);
       if (run.mode === "acp") {
         const wireSummary = validateAcpWire(run, captures);
         if (acpEvidence) acpEvidence.liveModels = wireSummary.liveModels;
@@ -1690,10 +1724,11 @@ async function main(): Promise<void> {
       JSON.stringify(
         {
           ok: true,
-          gjcVersion: HOST_GJC_VERSION,
+          gjcVersion,
           platform: `${process.platform}-${process.arch}`,
           binary: {
-            path: relativeFixturePath(fixtureBinaryPath()),
+            selection: binary.selection,
+            path: binary.selection === "local" ? binary.path : relativeFixturePath(binary.path),
             sha256: binary.sha256,
             bytes: binary.size,
             version: binary.version,
@@ -1702,7 +1737,7 @@ async function main(): Promise<void> {
             packageManifest: true,
             ompRootSuppressed: true,
             beforeAfterOrdered: true,
-            nativeVersionGate: true,
+            nativeHostVersionMatched: true,
           },
           runs: runSummaries,
           acp: acpEvidence ?? null,
@@ -1747,7 +1782,7 @@ async function main(): Promise<void> {
                   ],
           })),
           limits: [
-            "Official v0.22.3 retires --mode rpc; same-process live switching is proven through the supported ordinary --mode acp control plane (newline JSON-RPC). The scripted loopback provider still proves a local model per turn, not a paid provider.",
+            "Same-process live switching is proven through the ordinary --mode acp control plane (newline JSON-RPC), not the retired --mode rpc. The scripted loopback provider proves a local model per turn, not a paid provider.",
             "SDK-backed ACP rejects --no-mcp/--no-lsp/--no-title/--tools/--append-system-prompt. ACP uses native default tools with the isolated fixture profile; the synthetic custom marker is supplied through the supported user-global profile AGENTS.md instruction path.",
             "The task child is proven through ordinary CLI print; interactive TUI rendering and keyboard behavior are not covered.",
             "The scripted loopback provider proves host integration, not model obedience or output quality.",

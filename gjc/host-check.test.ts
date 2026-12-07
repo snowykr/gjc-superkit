@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
-import { summarizeWire, validateWire } from "./host-check.ts";
+import { parseHostCheckArgs, summarizeWire, validateObservations, validateWire } from "./host-check.ts";
 
 // Synthetic provider wire only: no real host text, profile, credential, or binary.
 const RUN_ID = "fixture-run";
@@ -143,6 +143,50 @@ const MAIN_OBSERVATION = makeObservation("main");
 const OLDER_MAIN_OBSERVATION = makeObservation("main", {
   tools: [],
   hashes: [sha256(buildBehavior(false, []))],
+});
+
+describe("host binary selection", () => {
+  test("only an explicit absolute binary option overrides the pinned default", () => {
+    expect(parseHostCheckArgs([])).toEqual({});
+    expect(parseHostCheckArgs(["--binary", "/local/GJC binary"])).toEqual({ binary: "/local/GJC binary" });
+  });
+
+  test("malformed arguments cannot silently fall back to the pinned binary", () => {
+    const cases = [
+      ["--binary"],
+      ["--binary="],
+      ["--binary=/local/gjc"],
+      ["--unknown", "/local/gjc"],
+      ["/local/gjc"],
+      ["--binary", ""],
+      ["--binary", "./gjc"],
+      ["--binary", "--help"],
+      ["--binary", "/local/gjc\0"],
+      ["--binary", "/local/gjc\n"],
+      ["--binary", "/local/gjc\r"],
+      ["--binary", "/local/gjc", "extra"],
+      ["--binary", "/local/gjc", "--binary", "/other/gjc"],
+    ];
+    for (const args of cases) expect(() => parseHostCheckArgs(args), JSON.stringify(args)).toThrow();
+  });
+
+  test("main and child observations must match the selected binary's probed version", () => {
+    const run = makeRun({ mode: "child" });
+    for (const version of ["0.22.3", "0.22.4", "1.0.0-rc.1"]) {
+      const observations = (["main", "sub"] as const).flatMap(kind => [
+        makeObservation(kind, { stage: "before", hashes: ["baseline"], additions: 0, version }),
+        makeObservation(kind, { hashes: ["baseline", "addition"], version }),
+      ]);
+      expect(() => validateObservations(run, observations, [], version)).not.toThrow();
+      for (let index = 0; index < observations.length; index += 1) {
+        const mismatched = observations.map((observation, candidate) => candidate === index
+          ? { ...observation, version: "0.0.0" }
+          : observation);
+        expect(() => validateObservations(run, mismatched, [], version)).toThrow("unexpected extension host version");
+      }
+      expect(() => validateObservations(run, observations, [], "0.0.0")).toThrow("unexpected extension host version");
+    }
+  });
 });
 
 describe("summarizeWire measures the received wire", () => {

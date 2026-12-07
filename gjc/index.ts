@@ -5,9 +5,6 @@
 import { isGpt62Model } from "../prompts/models/model-matchers.js";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 
-/** Exact GJC release whose public extension contract this extension targets. */
-export const SUPPORTED_GJC_VERSION = "0.22.3";
-
 // Structural subset of the public GJC v0.22.3 extension API. No runtime SDK import:
 // filesystem extensions must also load in the compiled CLI without node_modules.
 export interface BeforeAgentStartEvent {
@@ -28,7 +25,6 @@ export interface ExtensionContext {
   getActiveTools(): string[];
 }
 export interface ExtensionAPI {
-  pi: { VERSION: string };
   on(
     event: "before_agent_start",
     handler: (event: BeforeAgentStartEvent, context: ExtensionContext) => { systemPrompt: string[] } | undefined,
@@ -113,12 +109,10 @@ function refusalWarning(reason: string): string {
 }
 
 export default function activate(gjc: ExtensionAPI): void {
-  // Admission happens before any handler registration so an incompatible host
-  // records a static load failure instead of running a partially bound extension.
-  const version = gjc.pi?.VERSION;
-  if (version !== SUPPORTED_GJC_VERSION) {
-    const found = typeof version === "string" ? version : "none";
-    throw new Error(`GJC Astra/Sol extension requires GJC ${SUPPORTED_GJC_VERSION}; found ${found}.`);
+  // Updates are admitted by capability, not release number. Turn-specific
+  // prompt, session and tool contracts are checked by selectBehavior below.
+  if (!gjc || typeof gjc.on !== "function") {
+    throw new Error("GJC Astra/Sol extension requires the before_agent_start event API.");
   }
 
   const warnedReasons = new Set<string>();

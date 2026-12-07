@@ -1,11 +1,12 @@
 ---
 name: programming
 description: "Applies strict, modern language practice (typed errors, exhaustive match, tests that can fail) for Python, Rust, TypeScript, JavaScript, and Go. Use for work on .py, .rs, .ts, .js, or .go files, and whenever a test or spec file is written, reshaped, reviewed, or deleted: the four-question test authoring gate and the junk-test classes live here."
+disable-model-invocation: true
 ---
 
 # Programming
 
-**You own this code.** Fit new behavior into the structure that is there and leave no duplicate or dead code behind. Fix defects at their root in the code you are changing; report defects elsewhere rather than widening the change.
+**You own this code.** Fit new behavior into the structure that is there and leave no duplicate or dead code behind. Report defects outside the changed code rather than widening the change.
 
 ## Before writing: load the matching references
 
@@ -28,29 +29,32 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Before writing: simplify and choose the shape
 
-**Debloat the proposed change, not the branch.** Define what has to change and what callers must keep. Use the [refactor change ladder](../refactor/SKILL.md#change-ladder) before adding code: drop unnecessary parts of the proposal and remove only code this change makes obsolete. Report unrelated cleanup instead of editing it. For repeated transformations or reproductions, reuse the project's tools or `skill://ast-grep` where they fit; don't create a script by default.
+**Debloat the proposed change, not the branch.** Apply the host's advertised pre-edit procedure, or read the [ordinary pre-edit procedure](references/pre-edit.md) if no route is advertised. Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
 
-**Compare designs when ownership is at stake.** Trace where data is created, who can change it, and who consumes it. When plausible designs put a boundary or mutable state under different owners, sketch their core types, call contracts, and state ownership. Prefer the design with one owner per fact and fewer assumptions for callers. If the same workaround keeps coming back, compare the present shape with one built around the new requirement; that comparison is not permission for a rewrite. A local function change needs no design document. If the request is for a plan or comparison only, leave product files untouched.
+- **Structural search and edits:** Use native `ast_grep` and `ast_edit` with their live schemas. The `$$$` capture is lazy and does not backtrack; reshape the pattern if it must split at a later match. Use LSP for symbol-aware changes, not a structural match that happens to spell the same name.
+- **LSP recovery:** Check server status and the project's existing configuration first. An empty result while indexing or after startup failure is not proof of absence. Verify on a real source file before retrying the original operation. If the server is unavailable, report the gap and use read-only text or AST inspection where safe. Do not invent configuration schemas. Obtain explicit authorization before installing packages or changing user-level settings.
+
+**Compare designs when ownership is at stake.** If a plausible design moves a boundary or changes who owns mutable state, or the same workaround keeps recurring, read [Compare design ownership](references/implementation-decisions.md#compare-design-ownership). A local function change needs no design document; a plan or comparison does not authorize product edits.
 
 **Implement the rule, not the example.** Derive behavior from the actual input, configuration or state that owns it. Don't special-case a fixture, hardcode a result that should vary, duplicate live policy at a caller, or replace a failure with a success-shaped fallback. A documented protocol constant, supported compatibility branch, or validation at the owning boundary is not a shortcut. When a patch could pass only for the reported sample, use the [smallest discriminating check](references/testing/README.md#check-for-example-only-fixes), not a second test suite.
 
 ## Shared axioms
 
-0. **Write only what needs to exist.** Trace the real flow first. Prefer no new code, then reuse code already in the project, the standard library, a native platform feature, or an installed dependency. Otherwise write the minimum; don't abstract a one-off operation. Inspect all relevant callers and fix their shared cause once rather than adding a guard at each caller.
+0. **Fix defects at their owner.** Trace the triggering input through the first incorrect decision and resolve plausible competing causes before choosing a patch. Use [root cause confirmation](../debugging/references/methodology/06-fix.md) when that trace or its proof is unclear.
 1. **Give each design decision one owner.** A module earns its boundary by hiding a format, protocol, storage layout, or policy behind a smaller interface. A change to that decision should touch its owner, not every caller. Remove pass-through layers and split along the decisions the pieces hide, not along arbitrary line counts or execution order.
-2. **Decisions in the core, effects at the edge.** Let domain logic take and return values. Keep I/O at the edge, where you also read time, randomness, and the environment. Pass in what the core needs. Dependencies point from the edge toward the domain, not the other way around, so domain tests don't need mocks.
-3. **Use types as proofs.** Make illegal states unrepresentable. Give distinct domain units distinct types so the checker cannot mix a user ID with an order ID or seconds with milliseconds. Match tagged variants exhaustively with the language's compiler or linter, not a fall-through `if`/`else` chain. Change a domain shape when it eliminates a real invalid state or repeated branches that enforce the same invariant, not merely to replace clear local logic with a model.
-4. **Parse once, at the boundary.** Inside, consume the typed value and trust the contract. Don't revalidate, check for an impossible null, catch an impossible error, or cast or suppress to conceal a missing type contract.
-5. **Make state, failure, and resource lifetimes explicit.** Default to immutable data and treat parameters as inputs. Use typed errors, catch them only where handled or at a top-level boundary, and never swallow them. Release resources by scope; make concurrency structured and cancellable. Configure client timeouts and pool limits, and define schemas for parsed inputs rather than relying on bare defaults.
-6. **Only tests that can fail count.** Reproduce a defect before fixing it when practical. Add a test only where the repository keeps coverage for the behavior and a credible regression would otherwise pass unnoticed. Keep one owner at the strongest real boundary and answer the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate) before adding or reshaping a test. A test red on the unchanged base is a finding; don't delete or weaken it to unblock a run.
-7. **Make retried effects idempotent.** For a state-changing operation that can be retried or resumed, determine what has already taken effect and apply only what remains. Submit the same logical request twice and count the effects at the real consumer, including a retry after a lost acknowledgement if that is possible. Two successful returns alone do not prove the effect happened only once. Do not add an idempotency layer to unrelated operations.
-8. **Separate independent writes before serializing them.** If concurrent workers publish different facts, give them separate keys, files, or state objects and combine the results where they are read. Different fields in one rewritten file still share a write target. Use a single writer or structural serialization only when a shared update is a real invariant.
+2. **Decisions in the core, effects at the edge.** Read [Boundaries and types](references/implementation-decisions.md#boundaries-and-types) when wiring external inputs or adapters. Inject time, randomness, and environment values from the edge; domain code need not depend on the I/O or mock it.
+3. **Use types as proofs.** Read the same [Boundaries and types](references/implementation-decisions.md#boundaries-and-types) guidance when changing signatures, types or repeated branches enforcing one domain invariant. Do not replace clear local logic with a model for its own sake.
+4. **Make state, failure, and resource lifetimes explicit.** Default to immutable data and treat parameters as inputs. Use typed errors, catch them only where handled or at a top-level boundary, and never swallow them. Release resources by scope; make concurrency structured and cancellable. Configure client timeouts and pool limits.
+5. **Prove the behavior.** Before adding or reshaping a test, apply the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate) at the real observable boundary. For a bug with a cheap executable reproduction, use a [reproduction-locked fix](../debugging/references/methodology/06-fix.md).
 
-## Prevent a repeated mistake
+## Decision skills
 
-Find at least two actual instances in relevant history, reviews, or regressions; use one past bad input or change to show what the fix must prevent. Try single ownership or a single supported path first, then types, then a narrow lint rule with a specific correction or an owner test for behavior. Use the existing [testing contract](references/testing/README.md); don't duplicate coverage. Document judgment that remains rather than repeating a rule the code already enforces. Show that the old mistake is rejected and a comparable valid case still works. For a retrospective or proposal only, report the evidence and recommend the enforcement point without editing.
+Read the applicable procedure at the decision, not all of them upfront. When the host advertises an admitted native route for the same decision, use it instead of rereading an ordinary reference:
 
-For example, if two import paths accepted an empty recipient list and failed later at dispatch, put the invariant in their shared parser and give dispatch the parsed type. Replay an actual empty-list input and a valid list: the first is rejected at the boundary; the second still delivers through the existing path.
+- Before choosing a recurrence prevention mechanism, read [Prevent a recurring mistake](references/implementation-decisions.md#prevent-a-recurring-mistake).
+- Before choosing retry, replay, or resume behavior for a state-changing operation, read [Retry, replay, or resume a write](references/implementation-decisions.md#retry-replay-or-resume-a-write).
+- Before assigning ownership or serializing concurrent writes to the same target, read [Concurrent writers](references/implementation-decisions.md#concurrent-writers).
+- Before editing a public API, stored or wire format, or timing/lifecycle contract whose safety depends on existing consumers, read [blast-radius](skill://review-work/references/change-risk.md). Do not apply it to internal edits with no affected boundary.
 
 ## Code smells
 
@@ -70,8 +74,8 @@ Use the [code-smell reference](references/code-smells.md) for rationale, measure
 ## After writing: review before claiming done
 
 1. **Measure each changed source file.** Use the language checker if it counts pure lines of code; otherwise use the [size measurement guide](references/code-smells.md#measuring-pure-loc). A passing rule audit without a line count is not a size check.
-2. **Review the diff against the axioms, smells, and applicable diagnostics**, including the [logging rules](references/logging.md) if you touched logging or error handling. Report the checks and any specific exception you carried. If a smell fires or the review finds more than two issues, load `skill://refactor` and apply it within the authorized scope; don't improvise a structural change. Load `skill://remove-ai-slops` for explicitly requested behavior-preserving cleanup of named files or a specified diff, not as an automatic branch-wide pass.
-3. **Review every changed test** against the [junk-test classes](references/testing/junk-classes.md). From the project directory run `bun run "$SKILL_DIR/scripts/typescript/check-test-junk.ts" <changed test files>` for the classes it can detect in any language. For tests added or reshaped, [prove the test catches its intended regression](references/testing/README.md#after-writing-test-your-test). Fix failures before claiming done; never weaken a test to pass.
+2. **Review the diff against the axioms, smells, and applicable diagnostics**, including the [logging rules](references/logging.md) if you touched logging or error handling. Report the checks and any specific exception you carried. If an in-scope smell fires, the review finds more than two issues, or the user explicitly requests behavior-preserving cleanup, use the [scoped structural cleanup procedure](references/code-smells.md#scoped-structural-cleanup); do not expand to a branch-wide pass.
+3. **Review changed tests** against the [junk-test classes](references/testing/junk-classes.md). Use the project's test lint gate or the [bundled test check](references/testing/README.md#after-writing-test-your-test). Prove new or reshaped tests catch the intended regression; lint alone cannot do that.
 
 Modified for OMP: the rendered-UI routing adapts [OMO v5.1.83 programming](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/programming/SKILL.md). The compact core and language-reference updates adapt [OMO PR #15043](https://github.com/code-yeongyu/oh-my-openagent/pull/15043) at [`bebc53af`](https://github.com/code-yeongyu/oh-my-openagent/blob/bebc53af3b2d6b988a995f25789f61c92490a36a/packages/shared-skills/skills/programming/SKILL.md). The upstream [Sustainable Use License 1.0 terms](../browser/LICENSE.md) are included in this distribution.
 

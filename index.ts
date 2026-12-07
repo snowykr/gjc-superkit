@@ -10,11 +10,9 @@
  * Changelog: active profiles own duplicated todo-turn and eval sh completion rules;
  * pinned native tool mechanics and unsupported-model guidance remain intact.
  * Invoke /super <task> or the specialised /super-* commands.
- * Additional commands: /web-browser, /computer-use, /ultimate-browsing, /coding-agent-sessions,
- * /debugging, /review-work, /eval-integrity, /visual-qa, /visualize,
- * /frontend, /data-scientist, /remove-ai-slops, /hyperplan, /memory-advisor,
- * /reflection, /init-deep, /ast-grep, /lsp-setup and /refactor. These do not
- * implicitly arm SUPER.
+ * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
+ * /visual-qa, /visualize, /frontend, /data-scientist, /unslop,
+ * /reflection and /refactor. These do not implicitly arm SUPER.
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
  * The prompts/super*.md templates support native discovery.
@@ -26,23 +24,24 @@
  * Cursor blob prompts and providers bypassing onPayload (including command-code-go
  * and GitLab workflow) receive turn-start profiles but cannot refresh them mid-turn.
  * Regression checks: bun test in this directory. Model templates live in
- * prompts/models/; presets.ts assembles them for the active OMP capabilities.
+ * prompts/models/; src/request/presets.ts assembles them for the active OMP capabilities.
  */
-import { codeModeGuidance, type ToolInfo } from "./code-mode";
-import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior } from "./host";
-import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
-import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
-import type { CodexCompletion } from "./payload";
-import { renderPreset } from "./presets";
+import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
+import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
+import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
+import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
+import type { CodexCompletion } from "./src/request/payload";
+import { renderPreset } from "./src/request/presets";
 import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
 import { resolveSWEPreset } from "./prompts/models/model-matchers.js";
-import { requestModelId } from "./request-tools";
-import type { PresetModel, PresetOptions } from "./presets";
-import { adaptPrewalkNotice, registerPrewalk } from "./prewalk";
-import type { PrewalkApi } from "./prewalk";
-import { registerSuper, superDirective } from "./super";
-import type { SuperApi, SuperContext } from "./super";
-import { registerSuperstackKeyword } from "./superstack-keyword";
+import { requestModelId } from "./src/request/request-tools";
+import type { PresetModel, PresetOptions } from "./src/request/presets";
+import { adaptPrewalkNotice, registerPrewalk } from "./src/workflows/prewalk";
+import type { PrewalkApi } from "./src/workflows/prewalk";
+import { admittedShippedSkill, registerSuper, superDirective } from "./src/workflows/super";
+import type { SuperApi, SuperContext } from "./src/workflows/super";
+import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
+import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };
@@ -51,7 +50,6 @@ interface PromptContext extends SuperContext {
 }
 interface ModelPromptApi {
   setLabel(label: string): void;
-  getActiveTools(): string[];
   getAllTools(): ToolInfo[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
   on(event: "context", handler: (event: { messages: Record<string, unknown>[] }, ctx: PromptContext) => { messages: Record<string, unknown>[] } | undefined): void;
@@ -59,7 +57,7 @@ interface ModelPromptApi {
   on(event: "assistant_message", handler: (event: { message: CodexCompletion }, ctx: PromptContext) => void): void;
 }
 
-type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi;
+type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi;
 
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
   const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
@@ -69,9 +67,10 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
   return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
 }
 
-export default function ompSuper(pi: ExtensionApi): void {
-  pi.setLabel("omp-superkit");
+export default async function ompSuper(pi: ExtensionApi): Promise<void> {
+  pi.setLabel("gjc-superkit");
   registerSuper(pi, registerSuperstackKeyword(pi));
+  registerUpdateCheck(pi);
   let originalBehavior: string | undefined;
   let originalHost: string | undefined;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
@@ -129,9 +128,9 @@ export default function ompSuper(pi: ExtensionApi): void {
 When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
 
 Reading a numbered handoff or creating your own TODO order does not by itself fix the execution order. Preserve real dependencies and scope restrictions. If the user allows skipping blocked items, or the order was your own, leave the blocked item open and continue the next authorized independent item.`);
-    if (ctx.agent.kind === "main" && !pi.getFlag("omo-ulw-workflows-disabled")) {
+    if (ctx.agent.kind === "main" && !pi.getFlag("omo-ulw-workflows-disabled") && admittedShippedSkill(pi, ctx, "moonshot")) {
       result.blocks.splice(2, 0, `# Automatic Moonshot
-Even outside Superstack, when the user's task is to deliver a step-change improvement with an observable success criterion and the approach is open, read \`skill://superstack/references/moonshot.md\` and follow it for that task. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not select Moonshot automatically for advice, plans, ordinary fixes, or just because work is large or difficult. Judge the requested outcome, not quoted examples, tool output, or continuation notices.
+Even outside Superstack, read \`skill://moonshot\` when the user explicitly requests a Moonshot Engineering mode: an order-of-magnitude performance gain, radical codebase reduction without breaking behavior, turning historical bug fixes into property tests, or proving or falsifying implicit invariants. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not infer this from routine fixes, ordinary refactors or reviews, task size, quoted examples, tool output, or continuation notices. A plan or audit does not authorize implementation.
 
 Selecting this playbook changes only how you do the authorized task. It does not enable Superstack, create a SUPER goal, resume paused work, or authorize background execution.`);
     }
@@ -186,9 +185,9 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const host = originalHost;
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
     const { prompt, modelGuidance } = replacement;
-    let ownsRole = false;
+    let ownedHost: string | undefined;
     const projected = rewritePresetPayload(payload, ctx.model.api, text => {
-      if (ownsRole) return text;
+      if (ownedHost !== undefined) return text;
       for (const role of text.matchAll(PRESET_REGION)) {
         const start = role.index - opening.length;
         if (start < 0 || !text.startsWith(opening, start)) continue;
@@ -198,15 +197,18 @@ Selecting this playbook changes only how you do the authorized task. It does not
         if (prefix && !/\r?\n\r?\n$/.test(prefix)) continue;
         const after = text.slice(role.index + role[0].length);
         if (!/^\s*[§⁂] Runtime\n/.test(after)) continue;
-        ownsRole = true;
-        return prefix + projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior);
+        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior);
+        return prefix + ownedHost;
       }
       return text;
     }, /^[\s\S]+$/);
     // A revived worker can send its unmarked base even after replaying the start
     // hook. Add usage guidance without taking ownership of that role or assignment.
-    if (!ownsRole) return syncGuidance();
-    return modelGuidance ? rewriteToolGuidancePayload(projected, ctx.model.api, prompt, enabled) : projected;
+    if (ownedHost === undefined) return syncGuidance();
+    if (!modelGuidance) return projected;
+    const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
+    const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
+    return rewriteToolGuidancePayload(projected, ctx.model.api, prompt, { enabled, workerSelectionInSystem });
   });
   registerPrewalk(pi);
 }

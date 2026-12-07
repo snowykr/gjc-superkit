@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { snapshot, verify } from "./verify-state.mjs";
 
 const workspace = mkdtempSync(join(tmpdir(), "workflow-snapshot-"));
@@ -16,39 +17,54 @@ try {
  assert.notEqual(snapshot(workspace).worktree_diff, baseline.worktree_diff);
 } finally { rmSync(workspace, { recursive: true, force: true }); }
 
-// Uses read-only evidence from this repository; no fixture commits or timers.
-const capture = snapshot();
-const artifact = new URL("./verify-state.mjs", import.meta.url).pathname;
-const filesCapture = snapshot(process.cwd(), [artifact]);
-assert.equal(filesCapture.tree, "explicit-files");
-assert.deepEqual(filesCapture.capture_inputs, [artifact]);
-assert.throws(() => snapshot(process.cwd(), []), /nonempty/);
-const criterion = { id: "C1", scenario: "read checkpoint validator", pass_condition: "nonempty source at current working fingerprint", expected_evidence: artifact, essential: true, status: "pass", evidence: "Source artifact observed", artifacts: [artifact], ...capture, cleanup: ["No QA resources spawned"], adversarial_classes: [{ name: "stale_state", status: "pass", evidence: "fresh capture fingerprint" }] };
-const state = { schema_version: 1, run_id: "validator-self-check", objective: "Validate evidence", when_to_stop: "All assertions pass", goals: [{ id: "G1", objective: "Verify C1", status: "in_progress", depends_on: [], criteria: [criterion] }] };
-assert.deepEqual(verify(state, { goalId: "G1" }), { ok: true, criteria_checked: 1 });
-const filesState = structuredClone(state); Object.assign(filesState.goals[0].criteria[0], filesCapture);
-assert.equal(verify(filesState, { goalId: "G1" }).ok, true);
-for (const patch of [{ status: "pending" }, { artifacts: [] }, { cleanup: [] }, { worktree_diff: "stale" }, { tree: "stale" }, { adversarial_classes: [{ name: "stale_state", status: "pass" }] }, { expected_evidence: "/nonexistent-super-proof" }]) {
- const bad = structuredClone(state); Object.assign(bad.goals[0].criteria[0], patch);
- assert.throws(() => verify(bad, { goalId: "G1" }));
-}
-const cycle = structuredClone(state); cycle.goals[0].depends_on = ["G1"];
-assert.throws(() => verify(cycle, { goalId: "G1" }), /cycle/);
-const gate = { ...capture, manualQa: { by: "main-session", status: "passed", evidence: "CLI source observed", artifactRefs: [{ id: "proof", kind: "cli-transcript", path: artifact }], surfaceEvidence: [{ criterionRef: "C1", surface: "cli", invocation: "read validator", verdict: "passed", artifactRefs: ["proof"] }] }, gateReview: { by: "independent-reviewer", recommendation: "APPROVE", reportPath: artifact, evidence: "fixture review", blockers: [] }, iteration: { status: "passed", fullRerun: true, rerunCommands: ["validator-self-check"], evidence: "fixture rerun" }, criteriaCoverage: { totalCriteria: 1, passCount: 1, originalIntent: "validate", desiredOutcome: "reject stale proof", userOutcomeReview: "fixture passed" } };
-assert.equal(verify(state, { gate }).ok, true);
-const hostVerifiedGate = structuredClone(gate);
-delete hostVerifiedGate.gateReview;
-hostVerifiedGate.iteration.fullRerun = false;
-assert.equal(verify(state, { gate: hostVerifiedGate }).ok, true);
-for (const iteration of [{ ...hostVerifiedGate.iteration, status: "failed" }, { ...hostVerifiedGate.iteration, evidence: "" }, { ...hostVerifiedGate.iteration, rerunCommands: [] }, { ...hostVerifiedGate.iteration, rerunCommands: [""] }]) {
- assert.throws(() => verify(state, { gate: { ...hostVerifiedGate, iteration } }), /final verification missing/);
-}
-const uncovered = structuredClone(state);
-uncovered.goals[0].criteria.push({ ...criterion, id: "C2" });
-const coverageGate = { ...gate, criteriaCoverage: { ...gate.criteriaCoverage, totalCriteria: 2, passCount: 2 } };
-assert.throws(() => verify(uncovered, { gate: coverageGate }), /no real-surface proof/);
-assert.equal(verify(uncovered, { gate: { ...coverageGate, manualQa: { ...gate.manualQa, surfaceEvidence: [...gate.manualQa.surfaceEvidence, { ...gate.manualQa.surfaceEvidence[0], criterionRef: "C2" }] } } }).ok, true);
-for (const patch of [{ tree: "stale" }, { gateReview: { ...gate.gateReview, recommendation: "INCONCLUSIVE" } }, { criteriaCoverage: { ...gate.criteriaCoverage, passCount: 0 } }, { manualQa: { ...gate.manualQa, by: "worker" } }]) {
- assert.throws(() => verify(state, { gate: { ...gate, ...patch } }));
-}
+// Synthetic fixture repository: stable HEAD and worktree so evidence fingerprints cannot drift with the live workspace.
+const fixture = mkdtempSync(join(tmpdir(), "workflow-state-"));
+try {
+ execFileSync("git", ["init", "--quiet"], { cwd: fixture });
+ writeFileSync(join(fixture, "fixture.txt"), "stable synthetic fixture");
+ execFileSync("git", ["add", "--force", "fixture.txt"], { cwd: fixture });
+ execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "synthetic fixture"], { cwd: fixture });
+ const capture = snapshot(fixture);
+ const artifact = fileURLToPath(new URL("./verify-state.mjs", import.meta.url));
+ const filesCapture = snapshot(process.cwd(), [artifact]);
+ assert.equal(filesCapture.tree, "explicit-files");
+ assert.deepEqual(filesCapture.capture_inputs, [artifact]);
+ assert.throws(() => snapshot(process.cwd(), []), /nonempty/);
+ const criterion = { id: "C1", scenario: "read checkpoint validator", pass_condition: "nonempty source at current working fingerprint", expected_evidence: artifact, essential: true, status: "pass", evidence: "Source artifact observed", artifacts: [artifact], ...capture, cleanup: ["No QA resources spawned"], adversarial_classes: [{ name: "stale_state", status: "pass", evidence: "fresh capture fingerprint" }] };
+ const state = { schema_version: 1, run_id: "validator-self-check", objective: "Validate evidence", when_to_stop: "All assertions pass", goals: [{ id: "G1", objective: "Verify C1", status: "in_progress", depends_on: [], criteria: [criterion] }] };
+ assert.deepEqual(verify(state, { goalId: "G1" }), { ok: true, criteria_checked: 1 });
+ const filesState = structuredClone(state); Object.assign(filesState.goals[0].criteria[0], filesCapture);
+ assert.equal(verify(filesState, { goalId: "G1" }).ok, true);
+ for (const patch of [{ status: "pending" }, { artifacts: [] }, { cleanup: [] }, { adversarial_classes: [{ name: "stale_state", status: "pass" }] }, { expected_evidence: "/nonexistent-super-proof" }]) {
+  const bad = structuredClone(state); Object.assign(bad.goals[0].criteria[0], patch);
+  assert.throws(() => verify(bad, { goalId: "G1" }));
+ }
+ for (const patch of [{ worktree_diff: "stale" }, { tree: "stale" }]) {
+  const bad = structuredClone(state); Object.assign(bad.goals[0].criteria[0], patch);
+  assert.throws(() => verify(bad, { goalId: "G1" }), /stale criterion evidence: C1/);
+ }
+ writeFileSync(join(fixture, "fixture.txt"), "mutated synthetic fixture");
+ assert.throws(() => verify(state, { goalId: "G1" }), /stale criterion evidence: C1/);
+ writeFileSync(join(fixture, "fixture.txt"), "stable synthetic fixture");
+ assert.equal(verify(state, { goalId: "G1" }).ok, true);
+ const cycle = structuredClone(state); cycle.goals[0].depends_on = ["G1"];
+ assert.throws(() => verify(cycle, { goalId: "G1" }), /cycle/);
+ const gate = { ...capture, manualQa: { by: "main-session", status: "passed", evidence: "CLI source observed", artifactRefs: [{ id: "proof", kind: "cli-transcript", path: artifact }], surfaceEvidence: [{ criterionRef: "C1", surface: "cli", invocation: "read validator", verdict: "passed", artifactRefs: ["proof"] }] }, gateReview: { by: "independent-reviewer", recommendation: "APPROVE", reportPath: artifact, evidence: "fixture review", blockers: [] }, iteration: { status: "passed", fullRerun: true, rerunCommands: ["validator-self-check"], evidence: "fixture rerun" }, criteriaCoverage: { totalCriteria: 1, passCount: 1, originalIntent: "validate", desiredOutcome: "reject stale proof", userOutcomeReview: "fixture passed" } };
+ assert.equal(verify(state, { gate, cwd: fixture }).ok, true);
+ const hostVerifiedGate = structuredClone(gate);
+ delete hostVerifiedGate.gateReview;
+ hostVerifiedGate.iteration.fullRerun = false;
+ assert.equal(verify(state, { gate: hostVerifiedGate, cwd: fixture }).ok, true);
+ for (const iteration of [{ ...hostVerifiedGate.iteration, status: "failed" }, { ...hostVerifiedGate.iteration, evidence: "" }, { ...hostVerifiedGate.iteration, rerunCommands: [] }, { ...hostVerifiedGate.iteration, rerunCommands: [""] }]) {
+  assert.throws(() => verify(state, { gate: { ...hostVerifiedGate, iteration }, cwd: fixture }), /final verification missing/);
+ }
+ const uncovered = structuredClone(state);
+ uncovered.goals[0].criteria.push({ ...criterion, id: "C2" });
+ const coverageGate = { ...gate, criteriaCoverage: { ...gate.criteriaCoverage, totalCriteria: 2, passCount: 2 } };
+ assert.throws(() => verify(uncovered, { gate: coverageGate, cwd: fixture }), /criterion has no real-surface proof: G1:C2/);
+ assert.equal(verify(uncovered, { gate: { ...coverageGate, manualQa: { ...gate.manualQa, surfaceEvidence: [...gate.manualQa.surfaceEvidence, { ...gate.manualQa.surfaceEvidence[0], criterionRef: "C2" }] } }, cwd: fixture }).ok, true);
+ for (const patch of [{ tree: "stale" }, { gateReview: { ...gate.gateReview, recommendation: "INCONCLUSIVE" } }, { criteriaCoverage: { ...gate.criteriaCoverage, passCount: 0 } }, { manualQa: { ...gate.manualQa, by: "worker" } }]) {
+  assert.throws(() => verify(state, { gate: { ...gate, ...patch }, cwd: fixture }));
+ }
+} finally { rmSync(fixture, { recursive: true, force: true }); }
 console.log("Checkpoint validator assertions passed");

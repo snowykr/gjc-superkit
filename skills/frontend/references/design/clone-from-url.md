@@ -8,7 +8,7 @@ A `DESIGN.md` whose every token, interaction state, and motion value was read fr
 
 ## Phase 1 — Extract the runtime truth (never guess a value)
 
-Read `skill://browser` and use the native Eval `browser` prelude to navigate, drive interaction states, evaluate `getComputedStyle` and capture screenshots, subject to active host routing and approvals. Public capture may use a task-owned tab in managed Chromium (project-shared, not a guaranteed fresh profile); signed-in capture requires an authorized real-session relay/CDP connection. Do not import OmOWright/BrowserSkill, copy profiles or install/enable relay automatically. Read `skill://computer-use` for native surfaces or a legitimate selected fallback. Reuse the actual named tab; re-observe after navigation/re-render. Computed styles establish rendered tokens; source inspection can complement them for inaccessible cross-origin keyframes.
+Read `skill://browser` and use the native Eval `browser` prelude to navigate, drive interaction states, evaluate `getComputedStyle` and capture screenshots, subject to active host routing and approvals. Public capture may use a task-owned tab in managed Chromium (project-shared, not a guaranteed fresh profile); signed-in capture requires an authorized real-session relay/CDP connection. Do not import OmOWright/BrowserSkill, copy profiles or install/enable relay automatically. For native desktop work or an authorized desktop fallback, follow `help://eval/computer`. Reuse the actual named tab; re-observe after navigation/re-render. Computed styles establish rendered tokens; source inspection can complement them for inaccessible cross-origin keyframes.
 
 With `sourceTab` from the selected route, use `await sourceTab.observe()` to find controls, then `sourceTab.id(observedId).hover()` or `.focus()` to drive each state before evaluating styles. `await sourceTab.frames()` lists embedded documents; use `sourceTab.frame(observedSelectorOrNameOrUrl).evaluate(...)` for their computed tokens. See `skill://browser/references/interaction.md` for frame/shadow-root routing and `skill://visual-qa/references/browser-setup.md` for matched capture/media settings and console/network evidence.
 
@@ -52,7 +52,7 @@ Build primitives against the contract, not the screenshot. One component per cyc
 
 ## Phase 4 — Reference-fidelity QA (mandatory, motion included)
 
-Verify through `/visual-qa` in reference-fidelity mode against the source captures, for every page and every breakpoint. Interaction states and animations are IN SCOPE: drive hover/focus/click/scroll, then compare the settled states AND the motion itself against the source. You are not done until the dual-oracle gate passes on fresh evidence.
+Use [visual QA](../../../visual-qa/SKILL.md) in reference-fidelity mode against the source captures. Drive applicable hover, focus, click and scroll states; compare the settled states and the motion itself.
 
 ## Anti-patterns
 

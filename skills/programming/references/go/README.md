@@ -80,17 +80,13 @@ Read these per-file references for the canonical patterns:
 - **Strict config** → [golangci-strict.md](golangci-strict.md) — canonical `.golangci.yml`, linter whitelist and rationale.
 - **One-liners** → [one-liners.md](one-liners.md) — `go run` scripts with `//go:build ignore`, `gorun`-style invocation.
 
-## The 250 pure LOC ceiling
+## File-size judgment
 
-The checker reports pure LOC per file: nonblank physical lines containing source, not comment-only lines (including block comments). A line with code and a comment counts once; nonblank lines in a raw string are source, even if they look like comments.
-
-200–250 pure LOC is a warning band. More than 250 fails the check: split by responsibility, keeping one cohesive type and its methods per file. In the rare cases permitted by the [code-smell reference](../code-smells.md#acceptable-exceptions-rare-require-justification), add `// allow: SIZE_OK — <reason>` to report the count without failing the size check. Generated files remain excluded.
-
-The `cmd/server/main.go` is the most common violator. Refactor it: `main.go` only wires `os.Args` → `cmd.Execute()`. Anything else lives in `internal/`.
+Split by responsibility, not by line count alone. Keep `main.go` focused on wiring. For an [indivisible file](../code-smells.md#acceptable-exceptions-rare-require-justification), explain why with `// allow: SIZE_OK — <reason>`.
 
 ## Existing codebases — non-strict project
 
-When editing an existing `.go` file that doesn't follow these rules: **write new code in strict style, don't refactor existing code in the same change.** Use the `remove-ai-slops` skill for branch-scope cleanup.
+When editing an existing `.go` file that doesn't follow these rules: **write new code in strict style, don't refactor existing code in the same change.** Use [scoped structural cleanup](../code-smells.md#scoped-structural-cleanup) for explicitly scoped cleanup.
 
 ## Activation
 

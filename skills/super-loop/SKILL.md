@@ -1,6 +1,7 @@
 ---
 name: super-loop
 description: "Runs an explicitly requested durable multi-goal loop with dependency criteria, evidence-bound checkpoints and resume state."
+disable-model-invocation: true
 argument-hint: "<goal>"
 metadata:
   short-description: Durable multi-goal criteria and checkpoints
@@ -19,7 +20,7 @@ instead of replacing or silently adopting it. Keep this session and the lead-own
 ledger when delegating implementation, tests, fixes or QA execution through native
 `task`; delegation does not transfer loop state ownership.
 
-For delegated browser criteria, include `skill://browser` and `skill://visual-qa/references/browser-setup.md` explicitly in the child brief, with the criterion's scoped matrix, allowed actions, required Eval/browser capability, authorized public/account state, tab ownership and evidence/cleanup requirements. Parent policy and Eval handles are not inherited capability; preserve child verification limits and return missing access as blocked evidence. Source-reading assignments use `read` for static URLs and `web_search` for discovery; include `skill://ultimate-browsing` when blocked/incomplete sources, archives or platform-specific reading are needed.
+For delegated browser criteria, follow [delegated page work](../browser/SKILL.md#delegated-page-work). Add the criterion's scoped capture matrix and `skill://visual-qa/references/browser-setup.md` to the brief; record missing access as blocked evidence. Use the [source routes](../browser/SKILL.md#choose-the-connection-from-the-required-state) for source-only assignments.
 
 The run lives under `doc/ulw-loop/<session-id>/` with `brief.md`, `goals.json` and `ledger.jsonl`. The lead alone writes state. Preserve completed records; unrelated work gets a separate identified run.
 
