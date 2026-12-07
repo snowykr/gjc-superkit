@@ -1,7 +1,6 @@
 # Frida — Hook a Live Process and See Real Values at Runtime
 
-Use this specialist only when its capability exists and answers the current hypothesis. Probe its installed executable/version before commands; read [OMP DAP](dap.md) for structured debugging and [setup](../methodology/00-setup.md) for bounds/ownership. Long commands use native async bash. GUI operations require skill://computer-use.
-
+Follow the [shared debugger workflow](../../SKILL.md#load-references-only-when-needed) and [cleanup policy](../methodology/09-cleanup.md).
 
 **https://frida.re**
 
@@ -185,9 +184,3 @@ Interceptor.attach(addr, { /* ... */ });
 **A crashing target kills your session.** If the target segfaults or aborts, Frida's agent dies with it. Capture terminal crash evidence first; restart only a bounded task-owned reproduction if necessary.
 
 **Thread safety.** `onEnter`/`onLeave` fire on multiple threads. Keep shared state to simple counters.
-
----
-
-## Cleanup
-
-Walk the journal: stop only the owned process/session, detach from attached user targets, revert only owned hooks/settings and remove only exact owned scratch project/script paths. Preserve requested artifacts. Verify actual session/process state and [cleanup receipts](../methodology/09-cleanup.md); no pkill-by-name or wildcard deletion.

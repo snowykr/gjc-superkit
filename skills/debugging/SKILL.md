@@ -1,6 +1,7 @@
 ---
 name: debugging
 description: "Diagnose runtime failures, test hypotheses, and verify scoped fixes."
+disable-model-invocation: true
 ---
 
 # Debugging
@@ -10,28 +11,28 @@ Start with the reported failure, existing code and logs, and the smallest safe r
 ## Working loop
 
 1. Identify the actual launcher, runtime, inputs and expected behavior. Inspect existing tests and logs before adding instrumentation.
-2. Trace backward from the visible failure to the first wrong value, decision or state transition and the owner of its invariant. State how it produces the symptom. If plausible causes imply different fixes, choose the smallest observation that distinguishes them. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
+2. Trace the trigger through the first violated invariant to the symptom, and identify the decision that owns it. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
 3. When the mechanism is still uncertain, run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
-4. When authorized, fix the invariant at its owner and check affected paths that share the mechanism. Capture the failing reproduction before editing when possible, then verify the same scenario and relevant checks after the fix. Don't mask unexplained failures with downstream guards, retries or fallback success. If the cause is outside your control, distinguish a contractually supported, observable mitigation from a root fix.
+4. When authorized to fix, use [root cause confirmation and a reproduction-locked fix](references/methodology/06-fix.md) for focused before/after proof where feasible. If local before/after evidence is not feasible, report the limit and verify what can be observed.
 5. Remove only owned instrumentation and resources. Report observed evidence, remaining uncertainty and anything that could not be verified. Stop when the requested outcome and checks hold.
 
 Keep a record of temporary files, processes, ports, scoped environment overrides and instrumentation before creating them; preserve requested evidence and verify cleanup. Ordinary code/log inspection and incidental CLI timing probes do not require a separate debug bootstrap, journal file, debugger, specialist tool or phase-reference read.
 
 ### Test the premise before trying another fix
 
-When different fixes fail the same check and assume the same thing, pause patches. State the shared premise in one sentence and name the actual runtime observation that should differ depending on whether it holds. Run the smallest allowed probe on the failing input; compare the predicted values with what was observed. For example, if two retry fixes both assume the second send comes from the same handler, trace one event ID across both send sites and see which caller made each send. The duplicate count alone cannot tell you that. If the premise is false, follow the first divergence to its owner; if the probe cannot distinguish the cases, report what is still unknown instead of trying another fix based on that premise. This step does not require a debugger or a panel of agents.
+When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [the failed-premise procedure](references/methodology/failed-premise.md). This also applies when the second failure arrives on a later turn or in a worker's evidence.
 
-If attempts reveal the same bad assumption or split ownership in different callers, reconsider that responsibility or interface rather than stacking patches. Use a new probe only if it can change the next action. Reuse evidence that already proves the causal chain or the fix; if the remaining gap cannot be resolved within scope, report it rather than guessing.
+### Diagnose a recorded trace
 
-### Measure a change or audit a claim
+For an existing profile, heap snapshot or spindump, use [recorded trace forensics](references/trace-forensics.md). An artifact-only diagnosis doesn't need a new capture or debugger attachment.
 
-For a requested baseline, before/after comparison or performance choice, use [performance comparison](references/performance-comparison.md) to measure the real workload. If the user only asks whether an existing number is trustworthy, use [eval-integrity](../eval-integrity/SKILL.md) as a read-only audit; don't start a new measurement or edit the system.
+### Diagnose a performance issue, measure a change, or audit a claim
+
+Use [Perf issue](skill://superstack/references/perf-issue.md) to diagnose a reported slowdown on the real path and verify a fix when requested. Use [Hillclimb](skill://superstack/references/hillclimb.md) for sustained, authorized iteration against one metric. For an authorized baseline, before/after measurement, or comparative verdict alone, use the [benchmark checklist](references/methodology/benchmark-checklist.md). For an existing claim, use the same checklist to assess the recorded evidence without running anything unless authorized.
 
 ## Load references only when needed
 
-Activation is not a document-loading phase. Start the investigation immediately from the loop above. Reuse relevant instructions already read in this session; do not reread them on each turn or load adjacent workflows. Consult the [OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state semantics not resolved by the current tool schemas and host instructions.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+Start the investigation from the loop above; don't reopen references already read or load adjacent workflows. For unresolved native behavior, see the [OMP host reference](../super-loop/references/omp-contract.md).
 
 Read the matching runtime reference **before attaching a debugger or instrumenting that runtime**, not merely because code uses that language:
 
@@ -46,7 +47,7 @@ Static operations have separate triggers: read [native binary](references/runtim
 | Native binary without source | [native binary](references/runtimes/native-binary.md) |
 | Bundled application source extraction | [bundled JS binary](references/runtimes/bundled-js-binary.md) |
 
-Read a specialist's reference only after choosing that tool for a concrete hypothesis; tool availability is not a reason to install or invoke it:
+Read a specialist's reference only when the tool can answer a concrete hypothesis. Verify its installed capability before use; availability is not a reason to install or invoke it. For instrumentation or a task-owned process, use the common [setup](references/methodology/00-setup.md) and [cleanup](references/methodology/09-cleanup.md) guidance:
 
 - Structured debugger launch/attach: [DAP](references/tools/dap.md).
 - Browser reproduction or browser QA: [browser QA](references/tools/browser-qa.md); use the actual installed browser skills and real rendered surface.

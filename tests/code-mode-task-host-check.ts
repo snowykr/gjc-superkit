@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { childModel, parentModel, provider } from "./fixtures/task-bridge-provider";
 
 interface Stats { tokens: { input: number; output: number; total: number }; cost: number }
@@ -54,7 +55,10 @@ async function run(invocation: "direct" | "py" | "js"): Promise<Stats> {
     hostname: "127.0.0.1", port: 0,
     async fetch(request) {
       try {
-        assert.equal(new URL(request.url).pathname, "/v1/chat/completions");
+        const url = new URL(request.url);
+        if (request.method === "GET") return loopbackModelCatalog(url.pathname, [parentModel, childModel]);
+        assert.equal(request.method, "POST");
+        assert.equal(url.pathname, "/v1/chat/completions");
         const body = await request.json() as {
           model: string; messages: Array<{ role: string; tool_call_id?: string; content: unknown }>;
           tools: Array<{ function: { name: string } }>;

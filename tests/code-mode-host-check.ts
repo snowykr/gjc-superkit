@@ -5,11 +5,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { rewriteToolGuidancePayload } from "../payload";
-import { renderPreset } from "../presets";
-import { superDirective } from "../super";
+import { taskWorkerSelection } from "../src/request/host";
+import { rewriteToolGuidancePayload } from "../src/request/payload";
+import { renderPreset } from "../src/request/presets";
+import { superDirective } from "../src/workflows/super";
 import { checkGoogleReadResult, googleStream, readGoogleRequest, type GooglePayload } from "./fixtures/code-mode-google";
 import { bridgeProbe, directProbeNames, geminiAlias, geminiModel, googleProvider, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 interface Message { role: string; content?: unknown; tool_call_id?: string }
 interface Payload { model: string; messages: Message[]; tools?: WireTool[] }
@@ -89,6 +91,7 @@ const server = Bun.serve({
     try {
       const url = new URL(request.url);
       assert.equal(url.hostname, "127.0.0.1");
+      if (request.method === "GET") return loopbackModelCatalog(url.pathname, models);
       assert.equal(request.method, "POST");
       assert(turn, "unscripted provider traffic outside a prompt");
       assert(!turn.finalSent, "unexpected traffic after the scripted final response");
@@ -378,6 +381,7 @@ try {
       }
       assert.equal(baseRole, profile.prompt.trimEnd(), `${current.name}: guidance must preserve the model-specific role`);
       presetRegions++;
+      const workerSelectionInSystem = system.includes(taskWorkerSelection);
       let evalSchema: Record<string, unknown> | undefined;
       if (isChat) {
         const original = before.tools;
@@ -385,7 +389,7 @@ try {
         assert.deepEqual(body.tools, after.tools, `${current.name}: observed final schemas must reach the actual provider`);
         assert.deepEqual(toolSchemas(body.tools), toolSchemas(original), `${current.name}: original wire roster, schemas and metadata must stay intact`);
         // Only the model-preset guidance pass may adapt native descriptions.
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role),
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role, { workerSelectionInSystem }),
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
       } else {
@@ -403,7 +407,7 @@ try {
         const wireDeclarations = body.tools.flatMap(group => group.functionDeclarations);
         assert.deepEqual(wireDeclarations.map(({ description: _, ...definition }) => definition),
           originalDeclarations.map(({ description: _, ...definition }) => definition), "Google declaration schemas must stay intact");
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role));
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role, { workerSelectionInSystem }));
         evalSchema = wireDeclarations.find(tool => tool.name === "eval")?.parametersJsonSchema;
       }
       const properties = evalSchema?.properties;

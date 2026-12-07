@@ -8,7 +8,7 @@
 // credential, or real provider payload.
 import { strict as assert } from "node:assert";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 import {
@@ -1045,10 +1045,27 @@ async function copyFixtureSource(packageDir: string, repositoryRoot: string): Pr
     await copyFile(join(repositoryRoot, source), destination);
   }
   // The released loader mirrors static `from` specifiers before TypeScript
-  // erasure, including gpt-6.2.ts's type-only PresetOptions import. Match the
-  // shipped checkout's type-source closure too; no OMP entry or skill executes.
-  await copyFile(join(repositoryRoot, "presets.ts"), join(packageDir, "presets.ts"));
+  // erasure, including gpt-6.2.ts's type-only PresetOptions import from
+  // ../../src/request/presets. Copy that relocated source at the identical
+  // nested path plus its prompts/models source closure; no OMP entry, release
+  // checker, provider workflow, network transport or auth module executes.
+  const presetsSource = join(repositoryRoot, "src/request/presets.ts");
+  const presetsTarget = join(packageDir, "src/request/presets.ts");
+  await mkdir(join(presetsTarget, ".."), { recursive: true });
+  await copyFile(presetsSource, presetsTarget);
   await cp(join(repositoryRoot, "prompts/models"), join(packageDir, "prompts/models"), { recursive: true });
+  for (const relative of [
+    "src/request/presets.ts",
+    "prompts/models/gpt-6.2.ts",
+    "prompts/models/shared-prompt.js",
+    "prompts/models/catalog.js",
+    "prompts/models/execution-tooling.js",
+  ]) {
+    await access(join(packageDir, relative));
+  }
+  // The obsolete root presets path must stay absent so a stale copy cannot
+  // satisfy the relocated import and hide an incomplete closure.
+  await assert.rejects(access(join(packageDir, "presets.ts")), { code: "ENOENT" });
 }
 
 async function installSuperkit(repositoryRoot: string, profile: string): Promise<void> {

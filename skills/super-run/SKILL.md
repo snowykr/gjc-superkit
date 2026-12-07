@@ -1,6 +1,7 @@
 ---
 name: super-run
 description: "Executes a written plan with Boulder ownership, task progress, bounded attempts and a durable evidence ledger. Activate explicitly for super-run or a request to run a plan."
+disable-model-invocation: true
 argument-hint: "[plan-name] [--worktree <absolute-path>] [--make-pr] [--ship]"
 ---
 
@@ -21,7 +22,7 @@ This explicitly selected workflow owns plan execution state and evidence; use th
 
 Select an explicitly supplied approved native plan URI or the native-approved plan supplied inline for this execution request before searching `doc/plans/`. Otherwise read `doc/boulder.json` and select the supplied match or resume the single active or paused work owned by this session. With no active work, list `doc/plans/` and select the sole plan. Ask a focused selection question when multiple candidates remain. Read a local URI through OMP's read tool only when its authoritative inline copy is absent; never join it to the workspace path. Local artifacts belong to the current host session; a saved plan in a new session must use its actual saved path.
 
-If explicit execution has no selectable, decision-complete plan, use [SUPER Plan](../super-plan/SKILL.md), then continue here. Outside native plan mode it creates `doc/plans/<slug>.md`; inside native plan mode the lead creates the canonical local plan and obtains approval through [native `propose`](../super-loop/references/omp-contract.md#native-plan-submission) before execution. A plan needs concrete ordered work, dependencies and acceptance criteria; native plans need neither scaffold headers nor checkboxes. Preserve the approved artifact instead of recreating it to fit this workflow. This bootstrap authorizes planning toward the requested objective, not unrelated delivery actions.
+If explicit execution has no selectable, decision-complete plan, use [SUPER Plan](../super-plan/SKILL.md) and its mode-specific approval path, then continue here with the approved artifact. Require concrete ordered work, dependencies and acceptance criteria; native plans need no scaffold headers or checkboxes. Preserve the approved plan; this bootstrap authorizes prerequisite planning, not unrelated delivery actions.
 
 ## Durable ownership
 
@@ -101,15 +102,17 @@ Retain these receipt names and fields when recording delegated completion. They 
 
 `FullyDone` means a claim has confirmed verification and its acceptance evidence is present; only `confirmed` permits `[x]`. Missing or inconclusive evidence is not a pass. Applicable adversarial evidence includes risks such as `stale_state`, `dirty_worktree` and `misleading_success_output` when triggered by the task.
 
-Browser acceptance uses `skill://browser` and native Eval under active host routing; `skill://visual-qa/references/browser-setup.md` supplies scoped captures and console/network/HAR evidence. Public managed Chromium is project-shared; signed-in criteria require an authorized real-session relay/CDP route, never a profile clone. Native surfaces or a legitimate selected fallback use `skill://computer-use`. Optional relay setup is not an automatic prerequisite.
+Browser acceptance uses `skill://browser` and native Eval under active host routing; `skill://visual-qa/references/browser-setup.md` supplies scoped captures and console/network/HAR evidence. Public managed Chromium is project-shared; signed-in criteria require an authorized real-session relay/CDP route, never a profile clone. Native desktop work uses Eval `computer` under the host's approvals. Optional relay setup is not an automatic prerequisite.
 
 For a changed multi-screen UI flow, consider the visual QA [representative playthrough](../visual-qa/references/behaviour-evidence.md#representative-playthrough) without substituting it for the plan's acceptance matrix. When checks need a long-lived task-owned server, follow the [native service lifecycle](../super-loop/references/omp-contract.md#task-owned-services) and attach its cleanup or authorized handoff receipt.
 
-For delegated browser work, explicitly put those required skill/reference paths in the brief with the plan criterion and applicable capture matrix, allowed actions, required Eval/browser capability, authorized backend/account state, tab ownership and evidence/cleanup receipt. Parent policy and Eval handles are not inherited; the child must establish its permitted connection or return the precise capability gap. Source-reading tasks use `read` for static URLs and `web_search` for discovery; include `skill://ultimate-browsing` when blocked/incomplete or platform/archive evidence is required. A child's permission or verification limits still govern which acceptance actions it may perform.
+For delegated browser acceptance, follow [delegated page work](../browser/SKILL.md#delegated-page-work); add the plan criterion, applicable capture matrix and `skill://visual-qa/references/browser-setup.md` to the brief. For source-only assignments, use the [source routes](../browser/SKILL.md#choose-the-connection-from-the-required-state).
 
 For non-confirmed attempts, record the failing check and first error line, stripping volatile paths, timestamps, process/run ids and durations. Count attempts per checkbox across splits and resumes, from its first dispatch (`checkpoint_opened_at`). Bound the checkpoint at a consecutively repeated failure signature, the third failed attempt, or four hours open. A plan may adjust the numbers but cannot remove the bound; check elapsed time on resume and completion events.
 
 At a bound, settle the attempt and mark `[~]` with the unmet gap and last evidence. Append an `unmet` entry describing what each attempt changed; propagate blocked dependencies and continue independent work. Below the bound retain `[ ]` with exact failure context.
+
+If another attempt is still allowed after two distinct fixes based on one premise fail the same check, read [the failed-premise procedure](../debugging/references/methodology/failed-premise.md) before choosing or delegating that attempt. This does not lift a bound, restart paused work, or repeat a denied action.
 
 A `harness` failure occurs before product behavior is exercised. Permit one repair attempt inside the checkpoint, excluded from failed-attempt count but not elapsed time. If it recurs, block the row and append one harness-repair follow-up checkbox. A blocked follow-up is reported, never appended again. Keep unverified changes out of delivery; inseparable shared changes remain a reported delivery blocker.
 

@@ -3,8 +3,10 @@
 Canonical fork: <https://github.com/snowykr/gjc-superkit>, preserving the history
 of <https://github.com/dbc-hbin/omp-superkit>. This is an extension for an
 **existing official GJC 0.22.3 installation**, not another GJC distribution.
-It does not install OMP's SUPER, Prewalk, code mode, skills, or workflow catalog
-into GJC. The original OMP entry point remains separate and unchanged.
+It does not install OMP's SUPER, Prewalk, code mode, skills, workflow catalog,
+release checker, or provider workflows into GJC, and it adds no GJC network,
+authentication, or credential authority. The original OMP entry point remains
+separate and unchanged; GJC 0.22.3 loads only the native `gjc.extensions` route.
 
 ## What changes
 
@@ -80,9 +82,11 @@ GJC 0.22.3's native user discovery resolves this field instead of the repository
 OMP `index.ts`; the independent `omp.extensions` field is retained for OMP.
 Keep the complete reviewed checkout/package. The released loader mirrors static
 imports before TypeScript erasure, including the original prompt's type-only
-`PresetOptions` import: `presets.ts` and its `prompts/models` source closure must
-remain present. Those type-source files do not activate another model profile or
-an OMP workflow. A hand-pruned copy of just `gjc/index.ts` is not this package.
+`PresetOptions` import at `src/request/presets.ts`: that relocated file and its
+`prompts/models` source closure must remain at their checkout paths. Those
+source files do not activate another model profile, an OMP release checker,
+provider workflow, network transport, or authentication path. A hand-pruned
+copy of just `gjc/index.ts` is not this package.
 Do not load both the package and its entry file separately. Project-local native
 extension modules are deliberately filtered by this release: placing the repo in
 `<project>/.gjc/extensions` is **not** an equivalent automatic installation.
@@ -110,8 +114,12 @@ artifacts are not touched or migrated by this extension.
 
 ## Source fidelity, adaptations and omissions
 
-The source pin is `81fbf9dc3356390b7efdc4bb113deec710ddf9dd` in the preserved
-upstream history. `gjc/behavior.ts` uses the actual
+The reviewed source pin is `710f1d6726d1199f727734cc3db67fff3d6b06e0` in the
+preserved upstream history. Its `prompts/models/gpt-6.2.ts` body is unchanged
+from `81fbf9dc3356390b7efdc4bb113deec710ddf9dd`; that reviewed revision moved
+only the type-only `PresetOptions` import to `../../src/request/presets`, and
+`shared-prompt.js` plus `execution-tooling.js` are unchanged. `gjc/behavior.ts`
+uses the actual
 [`gpt62Body`](../prompts/models/gpt-6.2.ts), including its imported specialist and
 verification text from `shared-prompt.js`, rather than maintaining a shortened
 parallel prompt. The verbatim MIT notice remains in [`LICENSE`](LICENSE) and
@@ -125,10 +133,15 @@ truthful evidence and final reporting remain source-derived. Host-specific
 routing/communication, tool naming and specialist completion follow actual GJC
 contracts. App-only wording is not selected without genuine surface metadata.
 OMP's surrounding transport/workflow scaffolding is not imported as a foreign
-execution engine. See the inventory and source for each exact adaptation and
-omission; none is a new tool, role, permission or workflow.
+execution engine, including its release checker and provider request workflows;
+this extension opens no new network, authentication, or credential authority.
+See the inventory and source for each exact adaptation and omission; none is a
+new tool, role, permission or workflow.
 
 ## Verification
+
+Use Bun 1.4.4 or newer for repository development checks, matching the upstream
+and native CI jobs. This does not replace or upgrade an existing GJC binary.
 
 ```bash
 bun install --ignore-scripts
@@ -140,7 +153,10 @@ bun run test:gjc:host
 
 The last two commands obtain and run an **isolated test fixture** of the official
 Linux x64 0.22.3 release inside ignored `.gjc-native-fixture/`; they do not install,
-replace or launch the user's active GJC. The binary is pinned by SHA-256 before
+replace or launch the user's active GJC. The fixture copies the relocated
+`src/request/presets.ts` and its `prompts/models` closure at identical nested
+paths, while the root OMP entry stays poisoned and every authenticated or
+network-capable OMP workflow stays unloaded. The binary is pinned by SHA-256 before
 execution. Scratch profiles/workspaces and a deterministic loopback provider are
 new and isolated; no provider credentials or paid inference are used. Unit
 coverage is separate from real process/loader/provider-wire/tool execution

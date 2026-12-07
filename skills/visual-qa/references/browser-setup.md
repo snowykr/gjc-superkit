@@ -1,85 +1,26 @@
 # Browser capture on OMP
 
-Read `skill://browser` and its lifecycle/commands references, then use the native `browser` prelude in Eval when active. Follow host routing, approvals and denial-final rules; an installed browser skill's explicit-tool exception still applies. Use `read` for static URLs and `skill://computer-use` for native surfaces or a legitimate user-selected fallback. Do not install a second runtime or automatically enable/install the optional relay.
+Use `read` for static URLs and the [native capture route](#native-or-unsupported-browser) for desktop and terminal surfaces.
 
-Public QA can select `browser.open({name:"visual-qa",url:appUrl,app:"chromium"})` when permitted. `app: "chromium"` selects managed Chromium; record the actual backend. Managed Chromium is project-shared, not a guaranteed clean profile. Authenticated rows require an authorized real-session relay/CDP route from the lifecycle reference; never copy a live profile, extract cookies or erase user state. An unavailable authenticated route blocks that row, even if the public page renders.
+## Native Eval browser prerequisite
 
-Default or `app:"own"` selection is not synonymous with Chromium. Follow the
-[browser lifecycle](skill://browser/references/lifecycle.md#managed-and-explicitly-spawned-browsers)
-for main and child defaults. For public delegated QA, use `app: "own"` to bypass user connections,
-including configured CDP, or `app: "chromium"` when Chromium is required. Inspect the returned
-backend and fallback. Ordinary captures can use a capable permitted
-WebKit backend, but the raw Puppeteer matrix below, reduced-motion emulation, Chromium traces and
-captured HAR response bodies require the corresponding Chromium capabilities. WebKit theme
-emulation affects all its tabs, so separate names do not isolate parallel theme rows. Do not
-install/enable a backend or replace the required authenticated state to fill a capability gap.
+For the native Eval browser route, the `browser` skill and Eval browser tools must be available in the current session. If OMP was started with an explicit `--skills` list, the caller must include `browser` alongside the calling skill (for example, `--skills visual-qa,browser` for standalone web QA). If `browser` is excluded, report `blocked_capability` for required rows that need this route. Do not change the user's skill selection or treat it as permission to use a different backend.
 
-The live `help://eval/browser` contract is authoritative. The examples here use OMP 19.1;
-an older host need not provide these diagnostic envelopes. Follow the actual diagnostic return
-shape and report missing cursor evidence rather than inventing it. Direct helpers and `run` without
-an explicit timeout inherit a longer Eval-cell timeout; raise the cell's `timeout` for long page
-work. Explicit run deadlines and millisecond `waitFor*` deadlines remain distinct.
+When the route is available, read `skill://browser` and `help://eval/browser` for current helpers and backend capabilities. Follow host routing, approvals and denial-final rules; the browser skill's explicit-tool exception still applies. Do not install a second runtime or automatically enable/install the optional relay.
+
+Choose the route through [browser lifecycle](skill://browser/references/lifecycle.md) and record the actual backend and any fallback. Delegated public QA uses an owned connection, not a user session picked by default. Managed Chromium is project-shared, not a guaranteed clean profile. An authenticated row requires an authorized real-session relay/CDP route; never copy a live profile, extract cookies, erase user state or replace the required authenticated state. If the route is unavailable, that row is blocked even if the public page renders. Do not install or enable a backend to fill a capability gap.
 
 ## Applicable web matrix
 
 The calling skill owns scope: use 390/1440/1920, light/dark, top/end and motion variants only when its acceptance matrix requires them. A small unrelated UI fix does not acquire a full matrix from this recipe. Each required page/state gets matching source and actual captures where a reference exists.
 
-This JS Eval example uses raw Chromium Puppeteer controls through documented `tab.run`; confirm
-the reported backend before applying it. Its diagnostic cursor portion requires the envelopes
-described above. `appUrl`, `readySelector` and the matrix rows come from the actual task. Derive a fresh
-task-owned `row.tabName` from the applicable row and retain only the requested final tabs. This
-raw-controls tab must never have received `tab.emulate` overrides: OMP reapplies stored overrides
-before every run. The explicit viewport sets both mobile and desktop flags:
+For each applicable row, set viewport and media on a capable backend before establishing the scenario. The generic starting points are mobile/touch at DPR 3 and desktop without touch at DPR 1; match the reference or criterion where it specifies otherwise. When a coordinated device preset is needed, use a separate task-owned tab from desktop or raw Chromium viewport/media work; stored emulation can override raw settings. Re-establish the scenario after an emulation reload. On WebKit, separate tabs do not isolate parallel theme rows; run conflicting themes separately. A mobile viewport/touch/DPR combination does not prove an iPhone UA, and Chromium emulation does not prove iPhone Safari behavior.
 
-```js
-// For each applicable row, after choosing its width/height/mobile/theme/motion:
-const qa = await browser.open({name:row.tabName,app:"chromium"});
-const consoleBefore = await qa.console();
-const errorsBefore = await qa.errors();
-await qa.run(async ({page}, row) => {
-  await page.setViewport({
-    width:row.width, height:row.height, deviceScaleFactor:row.mobile ? 3 : 1,
-    isMobile:row.mobile, hasTouch:row.mobile,
-  });
-  await page.emulateMediaFeatures([
-    {name:"prefers-color-scheme",value:row.theme},
-    {name:"prefers-reduced-motion",value:row.reducedMotion ? "reduce" : "no-preference"},
-  ]);
-}, {args:[row]});
-await qa.goto(appUrl);
-await qa.waitForSelector(readySelector, {timeout:10000});
-console.log(await qa.evaluate(async () => {
-  await document.fonts.ready;
-  const images = await Promise.all([...document.images].map(async image => {
-    try { await image.decode(); return {src:image.currentSrc, decoded:true}; }
-    catch { return {src:image.currentSrc, decoded:false}; }
-  }));
-  return {
-    width:innerWidth, height:innerHeight, dpr:devicePixelRatio,
-    dark:matchMedia("(prefers-color-scheme: dark)").matches,
-    reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches,
-    touch:navigator.maxTouchPoints, images,
-  };
-}));
-const topPath = await qa.screenshot({format:"png"});
-console.log(topPath);
-const consoleBatch = await qa.console({since:consoleBefore.nextSeq});
-const errorBatch = await qa.errors({since:errorsBefore.nextSeq});
-console.log({
-  consoleEntries:consoleBatch.entries, errorEntries:errorBatch.entries,
-  cursors:{console:consoleBatch.nextSeq, errors:errorBatch.nextSeq},
-  droppedBefore:{console:consoleBefore.dropped, errors:errorsBefore.dropped},
-  droppedAfter:{console:consoleBatch.dropped, errors:errorBatch.dropped},
-});
-```
+Wait for the real ready state, fonts and image decoding; record failed decodes. Read back CSS viewport, DPR, theme, reduced-motion state and touch rather than trusting requested settings. For iframe content capture and inspect the actual frame's semantic state and any needed computed styles; see [browser interaction](skill://browser/references/interaction.md).
 
-`row.mobile` above proves a mobile viewport/touch/DPR configuration, not an iPhone UA. For a coordinated device preset, use a separate task-owned mobile tab with `await mobileTab.emulate({device:"iPhone 14"})`; its native `emulate` also configures media. Do not mix native presets with the raw-controls matrix handle above. Device emulation merges settings and can reload the document: re-establish the scenario afterwards. There is no `device:null` reset; raw Puppeteer changes are overwritten by the stored preset on the next run. Use a separate task-owned desktop tab after a mobile preset. Chromium emulation is not an iPhone Safari test.
+Capture top and end as viewport screenshots; full-page images supplement them. Scroll the actual owner (document or observed nested container), wait for the real lazy-load/settled signal, read back its scroll position and capture the rendered end. Use state waits, not fixed sleeps or shell polling. Subscribe to animation/transition completion before triggering it. For required motion evidence capture rest, a driven midpoint and settled state, then reduced-motion and interruption variants. Inspect the actual animations (for web, `document.getAnimations()`); never substitute an arbitrary delayed still for motion proof.
 
-Capture top and end as viewport screenshots; full-page images supplement them. Scroll the actual owner (document or observed nested container) through `evaluate`, wait for the page's real lazy-load/settled signal, read back its scroll position and screenshot the rendered end. Do not use fixed sleeps or shell polling. Subscribe to animation/transition completion before triggering it. For required motion evidence capture rest, a driven midpoint and settled state, then reduced-motion and interruption variants. Inspect animations with `document.getAnimations()` through `evaluate` and, when needed, use raw Puppeteer/CDP within `tab.run`; never substitute an arbitrary delayed still for motion proof.
-
-Use `await qa.frames()` and `qa.frame(observedSelectorOrNameOrUrl)` for iframe content; capture the relevant frame and inspect its semantic state. Use frame evaluation for computed styles when the component lives there. Browser ids/refs expire after navigation/re-render; re-observe before acting.
-
-Record URL/page/state, CSS viewport, screenshot pixel dimensions, DPR, theme, touch/mobile/UA settings, scroll owner/position, input/build digest, timestamp and artifact signature in the manifest. Inspect each returned image file for extension/signature, wrong dimensions, browser chrome, blank/compositor regions and loading state. Screenshot previews alone may be stale; open the actual returned PNG/JPEG path with OMP's native `read` for inline image inspection. `screenshot` returns its saved path and does not accept a destination path; retain that returned artifact. Keep raw DPR captures; never resize them to force a comparison pass. `image-diff` reports dimensions and pixels, not semantic correctness.
+Record URL/page/state, CSS viewport, screenshot pixel dimensions, DPR, theme, touch/mobile/UA settings, scroll owner/position, input/build digest, timestamp and artifact signature in the manifest. Inspect the actual saved PNG/JPEG with OMP's native `read`: verify extension/signature, dimensions, absence of browser chrome or blank compositor regions, and loading state. A preview alone is not enough. Keep raw DPR captures; never resize them to force a comparison pass. `image-diff` reports dimensions and pixels, not semantic correctness.
 
 ## Console, network and action evidence
 
@@ -96,30 +37,15 @@ Do not use bare resolutions that bypass cooperative handling. Keep the request
 under manual hold distinct from declarative route matches; scope and clean up the
 hold within the run without removing unrelated routes.
 
-Collect scenario-scoped console/error entries and
-`await qa.requests({filter:relevantUrlPattern})` around the changed scenario. In OMP 19.1,
-`console()`/`errors()` return `{entries,nextSeq,dropped}`, not arrays; use `.entries` (Python:
-`["entries"]`) and pass each stream's returned `nextSeq` as its next `since`. Retain starting/final
-cursors and dropped metadata in the manifest. `dropped` is bounded-buffer eviction history, not
-an error count; account for the baseline and report uncertain coverage instead of a clean-console
-PASS. Do not clear shared diagnostic history. Follow the cursor recipe in
-`skill://browser/references/network.md` for further checkpoints or limited batches.
+Collect scenario-scoped console, error and relevant request evidence. Follow the [diagnostic cursor workflow](skill://browser/references/network.md#cursor-based-console-and-error-evidence): start before navigation or the action under test, retain starting/final cursors and eviction metadata when exposed, and report uncertain coverage rather than a clean-console PASS. Do not clear shared diagnostic history or invent missing cursors.
 
-On a capable Chromium connection, use `qa.request(id)` for needed captured bodies and record
-truncation. For a required HAR with response bodies, start `await qa.harStart({content:"text"})`
-before navigation/action and stop with `await qa.harStop({path:harPath})` afterwards. WebKit logs
-all resource loads without timings or response bodies; Tern logs only fetch/XHR/navigation, so
-neither is a substitute for required full wire/body evidence. Reading authorized page data with
-`evaluate` is not a captured HAR body. `qa.traceStart({screenshots:true})` /
-`qa.traceStop({path:tracePath})` produce Chromium tracing evidence and are unsupported on Tern and
-WebKit. Retain the scenario/action journal separately. See the network reference and the
-response-before-click example in `skill://debugging/references/tools/browser-qa.md`. Store
-auth-bearing evidence privately. Missing log/emulation/frame access on the selected backend is a
-named capability gap; a clean DOM snapshot cannot establish a clean console or screenshot.
+Use [network evidence](skill://browser/references/network.md#har-chromium-traces-and-step-records) for required HAR, wire bodies or Chromium traces, and [subscribe before triggering the response](skill://browser/references/network.md#subscribe-before-the-triggering-action). Record body truncation and keep the scenario/action journal separately. Page-readable data is not a captured HAR body. Store auth-bearing evidence privately. Missing log, wire-body, trace, emulation or frame capability blocks the affected requirement; a clean DOM snapshot cannot establish a clean console or screenshot.
 
 ## Native or unsupported browser
 
-Read `skill://computer-use` and the live `help://eval/computer` contract. Resolve the exact host window, observe through `win.ax()` or `win.observe()`, act through returned elements or that window's screenshot coordinates, and verify the requested state with a fresh read. Follow the skill's covered/minimized rules: a covered Windows Chromium capture is not current evidence, and a minimized macOS window's AX refs are inspection-only. Record `win.bounds` and the actual screenshot dimensions. If an in-scope device or emulator is not available as a host window, use authorized project device UI tooling to drive and capture its actual screen; report the required gap if that route is unavailable. Use supported app/PTY sizing controls or report a required geometry capability gap rather than inventing a window-frame setter. Window bounds are not web viewport emulation. Native chrome belongs in app/terminal proof; web evidence must be page-only, through browser screenshots or a validated content crop. Do not claim touch/DPR/theme emulation from native window geometry.
+Follow the live `help://eval/computer` contract and keep one operator per shared window. Use fresh evidence from the exact window. A covered Windows Chromium capture is not current evidence, and AX refs reported from a minimized macOS window are inspection-only until the same window is restored and observed again. Record `win.bounds` and the actual screenshot dimensions.
+
+If an in-scope device or emulator is not available as a host window, use authorized project device UI tooling to drive and capture its actual screen; report the required gap if that route is unavailable. Use supported app/PTY sizing controls or report a required geometry capability gap rather than inventing a window-frame setter. Window bounds are not web viewport emulation. Native chrome belongs in app/terminal proof; web evidence must be page-only, through browser screenshots or a validated content crop. Do not claim touch/DPR/theme emulation from native window geometry.
 
 ## Delivery and cleanup
 

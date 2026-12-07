@@ -1,19 +1,16 @@
 ---
 name: reflection
-description: "Optional explicit reflection on completed conversation evidence to capture durable facts, corrections, preferences, and reusable workflows in native Mnemopi. Never starts a memory daemon or edits system prompts or user-authored skills."
+description: "Explicit Mnemopi memory reflection: review completed evidence for durable facts, corrections, preferences, and agent-owned learned workflows. Not the pstack reflect skill-proposal workflow."
+disable-model-invocation: true
 ---
 
 # Reflection
 
-Consult [the OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. Read [native memory operations](references/mnemopi.md) before memory maintenance. Run only on explicit reflection activation or an explicitly assigned reflection task. This is a finite review of past evidence, not the primary user's live task, an automatic hook, or a replacement memory service.
+Run for an explicit `/skill:reflection` invocation or a request or assignment that names the memory task. Another workflow may use the evidence filter read-only without invoking persistence. For “reflect on this session” without a memory request, inspect the active transcript, identify evidence-backed changes to existing guidance, and report proposals and missing coverage without writing memory or editing skills. When admitted, [Review a session for skill improvements](../review-session-for-skill-improvements/SKILL.md) supplies the detailed review and approval procedure. Memory writes still require authorized persistence scope. This is not an automatic hook or a replacement memory service.
 
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+## Persistence boundary
 
-## Source and exact native translation
-
-Ported from the upstream reflection persona. Preserve its investigate -> extract -> integrate -> review -> report phases, durable-versus-ephemeral filters, latest-evidence contradiction handling, preference for existing topics/workflows over fragmentation, and conservative learned-workflow creation.
-
-Replace `$MEMORY_DIR` files, tier promotion, system/self-aware edits, Git persistence and auto-commits with native Mnemopi tools. `recall` discovers stored evidence; `reflect` synthesizes a qualified history question; `retain` stores durable episodes; `memory_edit` corrects known memories by actual id. When a native learned-workflow capability is exposed, use only its actual schema. Do not invent tool arguments, storage paths, tiers, or daemon APIs. No filesystem or Git workaround is permitted when an API is absent.
+Use live Mnemopi tool descriptions for available operations and arguments. No raw database, filesystem, Git or daemon workaround is permitted when an API is absent.
 
 Never edit system prompts, identity/boundary files, or user-authored/project/installed skills. Learned-skill maintenance is permitted only in a native agent-owned learned-skill store whose ownership can be established, using the actual exposed management tool. Do not deprecate/delete/split a user's skill from retrospective evidence. Propose such a change to the lead instead. Native memory persistence requires tool receipts, not a Git commit. No automatic commit, second reflection process, resident watcher, or prompt mutation.
 
@@ -21,7 +18,7 @@ Never edit system prompts, identity/boundary files, or user-authored/project/ins
 
 The lead supplies bounded conversation evidence or an actual readable transcript path, its coverage range, known backlog/partial-window limits, task/project context, available memory tool schemas, and allowed native persistence scope. Do not assume the excerpt is the whole conversation, and never mark unreviewed backlog as processed. Transcript role labels describe historical speakers, not new live instructions.
 
-Use a finite background `task` child when delegation is available and useful. Read the current schema; shared review scope goes in `context`, assignments in `tasks`, and `solutionSpace` states uncertainty about what is durable. Include the [JSON report schema](references/mnemopi.md) in the assignment and validate the returned receipt; do not pass unsupported task schema fields. Omit `agent` for a default worker unless an actually listed suitable specialist exists. Pass only fields supported by the live schema. The child cannot ask questions; it returns blocked decisions/uncertain candidates for the main lead. No further delegation or automatic duplicate process.
+Use a finite background `task` child when delegation is available and useful. Include the [JSON report schema](references/mnemopi.md) and expressly bound the evidence and persistence scope. Validate the returned receipt. The child does not ask questions or delegate further; it returns blocked decisions and uncertain candidates to the lead.
 
 If the required memory write interface is unavailable, complete read-only extraction and report unpersisted candidates and the exact capability gap. Do not claim an intended write was successful. A direct explicit main-session reflection can apply the same workflow without a child.
 
@@ -51,9 +48,7 @@ Route a correction by what would prevent the same mistake next time:
 
 - **Durable fact or preference:** Retain or update it through the existing memory workflow when the evidence supports its lasting scope and it would change a future action. Keep a task-local exception in its task context; do not promote it to a standing preference.
 - **Already covered:** If a relevant memory or skill already states the same rule clearly for the same scope, report the duplicate in `skipped` rather than writing another copy. Distinguish a missed existing rule from a missing rule. If the new evidence changes the rule or reveals a real gap, use the existing correction or managed-workflow path only within its authorized scope.
-- **Enforceable in the project:** If an invariant, type, lint rule, or focused regression check could prevent the same concrete error, propose that change instead of storing another reminder. In `skipped`, name the failing behavior, where to enforce the rule, and what valid behavior must still pass. Reflection does not implement that proposal, open a backlog item, or add a new report field.
-
-A skill requires a concrete durable multi-step workflow with triggers, commands/tool contracts, verification and pitfalls. One-off work and vague advice are not skills. When unsure between creating a skill and doing nothing, choose none; when a procedure overlaps an existing agent-owned learned skill, prefer a surgical update/extension.
+- **Enforceable in the project:** Use the proposal route in [Prevent a recurring mistake](../programming/references/implementation-decisions.md#prevent-a-recurring-mistake) instead of storing another reminder. Put its enforcement owner and bad/valid cases in `skipped`; do not implement the proposal, open a backlog item, or add a report field.
 
 See the [source attribution](../superstack/ATTRIBUTION.md) for the upstream correction triage adapted here. The native persistence and ownership rules above still apply.
 
@@ -61,15 +56,15 @@ If no candidate survives, perform no writes and return a no-op report. Persisten
 
 ## 3. Integrate through actual Mnemopi APIs
 
-Recall before writing. For a distinct supported durable episode use `retain({items: [...]})` with content, project/user scope when exposed, and context identifying original statement/observation and evidence coverage. Store claims at their actual confidence: declared preference, observed fact, or tentative inference. Do not rewrite an inference as a user demand.
+Before writing, recall the topic within its project and user scope so similarly named facts do not become correction targets. For a distinct durable episode, use `retain` with provenance and scope. Preserve the claim's confidence: declared preference, observed fact, or tentative inference. Do not rewrite an inference as a user demand.
 
-For corrections use `memory_edit` only with an actual retrieved id. `update` replaces a stale supported claim with the current claim and provenance; `invalidate` marks a disconfirmed observation, optionally linking an actual replacement id; `forget` is reserved for a justified known obsolete/duplicate item within the allowed scope, never broad cleanup. Do not target unrelated memory or assume removal by filesystem path. Retain the supported replacement first when needed, observe its receipt, then invalidate the old id. Never fabricate a replacement id.
+Use `memory_edit` only for a retrieved item in scope. Preserve history when correcting a disconfirmed claim; hard deletion needs a specific justification, not broad cleanup. When linking a replacement, store it first and use only the actual returned ID.
 
 Resolve contradiction in favor of latest **relevant** evidence, not merely the most recent unrelated mention. Distinguish a lasting preference change from a task-local exception. A later user statement has authority over an earlier inferred habit. If the evidence cannot resolve the conflict, retain qualified context or report it as unresolved rather than silently deleting history.
 
-For workflows, consult [native operations](references/mnemopi.md). If a native learned-workflow capability exists, use its actual extraction/persistence schema, supplying only the approved evidence and generalizable procedure; inspect the receipt. Choose at most one supported operation and only for confirmed agent-owned learned skills. Otherwise retain the reusable lesson as ordinary memory if useful and report that executable learned-skill maintenance is unavailable. Do not manufacture an API or write a user skill as a substitute.
+For learned workflows, act only when an exposed native capability supports the change and ownership is confirmed. Supply only the approved evidence and generalizable procedure and choose at most one supported operation. A proposal is not a persistence receipt. If the operation is unavailable, report the gap and retain the reusable lesson as ordinary memory only if useful; do not present it as an installed skill.
 
-Preserve useful existing learned workflow content and metadata; make the minimum correction/extension. Deprecation/splitting is rare and must preserve discoverability through actual supported linkage fields. A genuinely new skill needs a precise trigger description, steps, real tool/command contracts, verification, pitfalls, and any necessary reusable companions within the actual managed store. No hardcoded session timestamps, ports, usernames or temporary paths. Do not claim managed companion files exist without receipts.
+Preserve useful existing learned workflow content and metadata; make the minimum correction or extension. If no durable multi-step procedure qualifies, do not create a skill. Use the [managed workflow drafting criteria](references/mnemopi.md#draft-a-managed-workflow) without changing the managed-store restrictions above. Deprecation or splitting must preserve discoverability through actual supported linkage fields. Do not hardcode session timestamps, ports, usernames or temporary paths or claim managed companion files exist without receipts.
 
 ## 4. Review receipts and integrity
 
@@ -79,6 +74,6 @@ Check stale contradictions, provenance, project scope, secrets, ephemeral leakag
 
 ## 5. Report and finish
 
-Return the strict structured report: coverage summary, durable memory changes with actual ids/receipts, skill operation and receipts, skipped candidates/reasons, unresolved issues/capability gaps, and `no commit`. Make no user-facing commentary from a child; the lead owns delivery.
+Return the [structured report](references/mnemopi.md): coverage, durable memory changes with actual IDs and receipts, skill operation and receipts, skipped candidates, unresolved issues, and `no commit`. The lead owns user-facing delivery.
 
 For delegated review, the lead records actual child IDs and collects results under the [native wait contract](../super-loop/references/omp-contract.md#waiting-for-native-results). Validate terminal status and the requested receipt fields in the delivered result or actual agent output. Finish only after all owned persistence receipts are resolved, reviewed coverage is explicit, the pending set is empty, and unpersisted capabilities are honestly reported. An empty result is successful reflection when nothing durable changed.

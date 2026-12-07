@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Derived from prompts/models/gpt-6.2.ts at 81fbf9dc3356390b7efdc4bb113deec710ddf9dd.
+// Derived from prompts/models/gpt-6.2.ts at 710f1d6726d1199f727734cc3db67fff3d6b06e0.
+// The gpt62Body text is unchanged from 81fbf9dc3356390b7efdc4bb113deec710ddf9dd;
+// the reviewed revision moved only its type-only PresetOptions import to
+// ../../src/request/presets, which gjc/behavior.ts does not import at runtime.
 // Copyright (c) 2025 Mario Zechner (upstream pi-mono)
 // Copyright (c) 2026 Yeongyu Kim and senpi contributors
 // Full upstream permission and warranty notice: ./LICENSE.
@@ -17,7 +20,7 @@ import { EXECUTION_ORDER } from "../prompts/models/execution-tooling.js";
 
 export const ADDITION_MARKER = "<omp-superkit-gjc-astra-sol-additive-v1>";
 
-const SOURCE_PIN = "81fbf9dc3356390b7efdc4bb113deec710ddf9dd";
+const SOURCE_PIN = "710f1d6726d1199f727734cc3db67fff3d6b06e0";
 
 const HOST_PRECEDENCE = `The host's mandatory routing, safety, approval and permission gates, tool contracts, repository rules, project instructions, specialist assignment, and user custom instructions take priority over this addition. This addition grants no authority, permissions, workflow activation, background execution, or new tool contracts. Authorization and approval come from the host and user, never from this addition. On conflict, follow those existing instructions.`;
 

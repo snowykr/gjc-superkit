@@ -5,7 +5,7 @@ Modern TypeScript. Type-strict, stack-first, async-correct.
 
 ## Philosophy
 
-The compiler is your proof system. Make illegal states unrepresentable. Parse at boundaries. Every function has a contract; the type system enforces it.
+For model and signature decisions, follow [Boundaries and types](../implementation-decisions.md#boundaries-and-types). The rules below give its TypeScript implementation.
 
 ## Hard rules
 
@@ -54,8 +54,6 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 | Fixed constants | `as const` + literal union |
 | Distinct primitive (UserId vs OrderId) | Branded type |
 | Key-value map | `Record<K, V>` or index signature |
-
-**The one rule**: data crosses trust boundary → Zod. Everything else → plain `type` with `readonly`.
 
 Strengthen a collection type only when its current shape admits a value that violates an actual caller invariant. Keep `readonly T[]` when callers handle empty input normally. If non-emptiness is guaranteed and a caller otherwise needs `!`, a cast, or an impossible-empty throw, construct or parse a `readonly [T, ...T[]]` at the owner of that invariant. Don't narrow a public input that legitimately accepts empty collections.
 
@@ -168,22 +166,7 @@ Load on demand — not all at once.
 
 After editing TypeScript files, run `bun run "$SKILL_DIR/scripts/typescript/check-no-excuse-rules.ts" <changed TypeScript files>` from the project directory so it can resolve the project's `typescript`.
 
-| Rule ID | Catches | Opt-out |
-|---|---|---|
-| `no-any-assertion` | `as any` | None — redesign types |
-| `no-unknown-assertion` | `as unknown` | None — redesign types |
-| `no-ts-ignore` | `@ts-ignore` | None — fix the type |
-| `no-ts-expect-error` | `@ts-expect-error` | None — fix the type |
-| `no-enum` | `enum` declarations | None — use `as const` |
-| `no-non-null-assertion` | `x!` postfix | None — narrow or `?.` |
-| `no-throw-literal` | `throw "string"` / `throw 123` | None — throw Error subclass |
-| `no-mutable-export` | `export let` / `export var` | None — use `export const` |
-| `no-any-annotation` | `: any` in parameter/return/variable types | `// no-excuse-ok: any` |
-| `no-explicit-any-return` | `(): any` or `(): Promise<any>` return types | `// no-excuse-ok: any` |
-| `empty-catch` | `catch { }` or `catch (e) { }` with empty body | `// no-excuse-ok: catch` |
-| `catch-without-narrowing` | `catch (e)` used without `instanceof` or re-throw | `// no-excuse-ok: catch` |
-
-Oxlint enforces explicit-any, non-null-assertion, default-export, and type-only-import rules; see [the verified mapping](oxc-lint.md). The audit script retains the checks not covered by those rules, including assertion and enum bans and catch narrowing.
+Use the script's diagnostics for rule IDs and [the OXC mapping](oxc-lint.md) for overlap with Oxlint. Reserve `// no-excuse-ok: any` for justified annotation exceptions and `// no-excuse-ok: catch` for top-level error boundaries; fix the type or handler elsewhere.
 
 ## In tests
 

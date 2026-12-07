@@ -1,11 +1,12 @@
 ---
 name: visual-qa
 description: "Runs visual QA across web, terminal, and paginated surfaces with an Apple HIG-based checklist, an applicable capture matrix, screenshot evidence, and per-item verdicts. Use for UI build/change or looks-right checks."
+disable-model-invocation: true
 ---
 
 # Visual QA - Dual-Oracle Web and TUI Verification
 
-Resolve relative reference paths from this skill's directory, not the project working directory; use `skill://visual-qa/<relative-path>` with `read`. Cross-skill reads use `skill://<name>`. Workflow labels such as `/visual-qa` name skills to load, not shell commands or guaranteed slash-command APIs.
+For references within this skill, use `read` on `skill://visual-qa/<relative-path>`. For bundled sibling documents linked below, resolve the Markdown path against the absolute directory of this `SKILL.md` shown by OMP and `read` the resulting absolute file path, not a path relative to the project. These are shared documents, not requests to activate another skill or widen the skill selection. Workflow references still use `skill://<name>`; labels such as `/visual-qa` name skills to load, not shell commands or guaranteed slash-command APIs.
 
 Verify a rendered UI against the platform baseline, against its reference when one exists, and against the stated intent. Use two independent read-only oracles for an actual rendered surface; pixel/reference-fidelity gates are conditional on an explicit visual-fidelity request or a concrete reference packet. Script numbers focus reviewers and are never the verdict.
 
@@ -25,7 +26,7 @@ In the commands below, set `SKILL_DIR` to the observed absolute directory contai
 - Native screen: renders in an app window or on a device. Capture the actual screen using the [native capture route](references/browser-setup.md#native-or-unsupported-browser).
 - TUI/terminal UI: renders as text in a terminal (box-drawing, panes, status lines, REPL/TUI apps). Evidence is terminal captures.
 - Paginated document: renders as ordered pages (PDF report, printed HTML, exported deck). Evidence is every page rendered to an image - `pdftoppm -png -r 150 <file>.pdf <prefix>` or the pipeline's own renderer. Extracted text is not evidence here: layout is exactly what extraction discards, so a stranded block, a split table, or a near-empty page survives a clean text check.
-- Reference-fidelity UI: any web/page UI built from a concrete reference packet. Evidence is the full reference packet plus same-size actual captures; pixel diffs are required only in this mode.
+- Reference-fidelity UI: any web/page UI built from a concrete reference packet. Evidence is the full reference packet plus same-size actual captures and applicable pixel diffs. An explicit request for pixel-exact parity uses the stricter baseline rule below.
 
 If the change touches more than one surface, run each applicable capture track and feed its evidence into both passes.
 
@@ -35,7 +36,13 @@ If the change touches more than one surface, run each applicable capture track a
 
 Before edits, capture the affected existing surface when it is available. Compare the after captures at matching data, interaction state, viewport or window size, scroll position, and theme; for terminal UI also match columns/rows and input state. Use the actual surface's capture tools, including native app or terminal capture where applicable, not a browser reconstruction. Keep this within the scoped coverage below. A regression baseline does not itself turn ordinary work into reference-fidelity work or require an expanded capture matrix.
 
-If the original surface cannot be captured, or edits already happened without a baseline, explicitly report the unavailable baseline and the resulting comparison limit. Do not fabricate or reconstruct a before image as proof. Continue with current-surface evidence and any authentic user reference. Preserve the pre-change capture as historical comparison evidence; the freshness rule below applies to captures proving the current build.
+For ordinary regression QA, if the original surface cannot be captured or edits already happened without a baseline, report the comparison limit and continue with current-surface evidence and any authentic user reference. Do not fabricate a before image. Preserve any authentic pre-change capture as historical evidence; the freshness rule below applies to captures proving the current build.
+
+**Explicit visual parity or pixel-exact migration.** An authentic baseline is a prerequisite for starting implementation, not a follow-up. Before editing an affected scope, capture the real, untouched pre-change surface for each required component/page and state, plus the target when comparing two implementations. If the required baseline is missing or suspect, stop that parity work and report what is needed; do not proceed under the ordinary regression rule above. Record build identities, capture paths and harness or capture route. Use matching data, inputs, state, size, density, fonts, scroll and theme as applicable. Keep the baseline and harness unchanged; do not relax the comparison or restructure a component just to get a passing diff.
+
+Migrate and verify shared primitives before their consumers. Work one component at a time on each dependency path; independent components may run in parallel with one owner and separate authorized workspace per component.
+
+Compare each required pair as PNGs using the `image-diff` command in the Web track below, with captures from the actual applicable surface. Pixel-exact parity requires `dimensionsMatch: true` and **`diffPixels: 0`** for every required pair. Rounded `diffRatio` or `similarityScore` cannot establish zero. Missing or mismatched evidence is UNVERIFIED; a valid nonzero comparison is FAIL, even if the difference is not apparent by eye. Report the baseline identity and per-pair result or gap. This does not change ordinary regression or reference-fidelity judgments.
 
 ### Reference packet hygiene
 
@@ -61,15 +68,15 @@ Open the actual saved PNG/JPEG path with OMP's native `read`; raster images rend
 
 ### Machine pre-check - the detect SDK before any reviewer
 
-Before capturing a web surface for reviewers, account for detect coverage on every enumerated page. Reuse the [frontend handoff](skill://frontend) JSON for each required detector row only when it proves the current build or verified unchanged rendered inputs, the same page and render state, and the required detector configuration and coverage (including viewports and reflow/stress). Run only missing or changed rows, including rows whose match or completion cannot be established. In standalone QA with no matching output, run all required detector rows.
+Before capturing a web surface for reviewers, account for detect coverage on every enumerated page. Reuse detect JSON from an existing frontend handoff for each required detector row only when it proves the current build or verified unchanged rendered inputs, the same page and render state, and the required detector configuration and coverage (including viewports and reflow/stress). Run only missing or changed rows, including rows whose match or completion cannot be established. In standalone QA with no matching output, run all required detector rows.
 
-For pages that need the default scan, use `bun "$FRONTEND_DIR/scripts/detect/cli.ts" --reflow --json <url-or-html-file>`, where `FRONTEND_DIR` is the observed absolute directory of `skill://frontend`. For partial coverage or states the default CLI cannot reach, use the SDK on the required real render with the applicable configuration (see [detect usage](skill://frontend/references/perfection/detect.md)). The scan reports contrast against the painted background, type scale and heading order, overflow across 320-1440 px with a stress string at 320 px, and decoration and copy tells.
+Read the bundled [detector reference](../frontend/references/perfection/detect.md) and follow its default web scan and SDK routes for the rows you need.
 
-An error or warning is a FAIL on the matching checklist item (E2 contrast, B8 type scale, A9 or A13 layout, F8/F9 surfaces and scaffolds, C4 wrapping) before either reviewer looks; fix it and rerun the affected rows. A renderer that cannot start or reach a required state is a recorded `blocked_capability`, not a pass. Keep the JSON and coverage record beside the captures and give them to both reviewers. Reusing detect output does not change the applicable capture matrix, replace real captures, or replace either independent review. Native and TUI surfaces skip this step.
+An error or warning is a FAIL on the matching checklist item (E2 contrast, B8 type scale, A9 or A13 layout, F8/F9 surfaces and scaffolds, C4 wrapping) before either reviewer looks; fix it and rerun the affected rows. Keep the JSON and coverage record beside the captures and give them to both reviewers. Reusing detect output does not change the applicable capture matrix, replace real captures, or replace either independent review. Native and TUI surfaces skip this step.
 
 ### Web
 
-1. Read `skill://browser` and `references/browser-setup.md`; capture the ACTUAL web surface with the active native Eval `browser` prelude under host routing and approvals. Use its concrete viewport/media, frames, console/network/HAR and screenshot recipes; native surfaces or a legitimate selected fallback use `skill://computer-use`. Authenticated rows require an authorized real-session relay/CDP route. Scale captures to the requested surface and available capability; do not claim absent mobile/touch/DPR/theme emulation. Record each exact gap as `blocked_capability` and continue with authoritative native/CLI capture where possible. Full 390/1440/1920 light/dark matrix is required only for explicit visual-fidelity/reference work or when those surfaces are actually part of the acceptance criteria.
+1. Check the [browser setup prerequisites](references/browser-setup.md#native-eval-browser-prerequisite) before using native Eval, then capture the ACTUAL web surface and record the backend. Authenticated rows require an authorized real-session relay/CDP route. Record each exact required capture or emulation gap as `blocked_capability`; use authoritative native/CLI capture where it is authorized and can prove the required row. Full 390/1440/1920 light/dark matrix is required only for explicit visual-fidelity/reference work or when those surfaces are actually part of the acceptance criteria.
    Record the applicable matrix explicitly: page/state, viewport or terminal size, theme, scroll position and required motion/interaction states, with the criterion that requires each row. Give this same matrix to every oracle. Out-of-scope rows are not missing evidence; unavailable required rows remain blocked, never silently omitted or passed. A regression baseline alone does not expand this matrix.
 2. When a REFERENCE exists (the user's mock, a generated page snapshot, a Figma export, a source-site capture, a known-good baseline), capture it as PNG at the same viewport, scroll position, color mode, density, and state as its ACTUAL counterpart, keep any overview text or annotations next to it as part of the reference packet, and run the diff for each pair, keeping the JSON:
 
@@ -77,13 +84,13 @@ An error or warning is a FAIL on the matching checklist item (E2 contrast, B8 ty
 node "$SKILL_DIR/scripts/visual-qa.mjs" image-diff <reference.png> <actual.png>
 ```
 
-Key fields: `dimensionsMatch`, `diffRatio` (0..1), `similarityScore` (0..100), `alphaChannelIntact`, `hotspots[]` (grid regions ranked by `diffRatio`).
+Key fields: `dimensionsMatch`, `diffPixels`, `diffRatio` (0..1), `similarityScore` (0..100), `alphaChannelIntact`, `hotspots[]` (grid regions ranked by `diffRatio`).
 
 For reference-fidelity work, repeat the capture and diff for every referenced viewport, page, and state. If the reference packet includes only one viewport, still capture the full matrix and record which captures are extrapolated from the `DESIGN.md` contract rather than directly pixel-compared.
 
 ### TUI
 
-1. Capture the running TUI in a real terminal via `skill://computer-use`, with actual PTY input, resize and true-color/CJK glyphs. An existing real xterm.js browser renderer can instead be driven through the native Eval browser route in `skill://browser`, subject to host routing. The upstream repository-only web-terminal capture script is not present and is not required here; do not copy or invent that command. Save the rendered screenshot plus terminal columns/rows, font, DPR, locale, input/state, source revision and cleanup receipt. Raw ANSI/plain text may supplement but never replace rendered TUI proof. If no real terminal renderer can be captured, mark this a capability blocker. Window chrome is acceptable only in native terminal evidence, clearly distinguished from page-only web evidence.
+1. Capture the running TUI in a real terminal via the [native capture route](references/browser-setup.md#native-or-unsupported-browser), with actual PTY input, resize and true-color/CJK glyphs. An existing real xterm.js browser renderer can instead use the [native Eval browser route](references/browser-setup.md#native-eval-browser-prerequisite). The upstream repository-only web-terminal capture script is not present and is not required here; do not copy or invent that command. Save the rendered screenshot plus terminal columns/rows, font, DPR, locale, input/state, source revision and cleanup receipt. Raw ANSI/plain text may supplement but never replace rendered TUI proof. If no real terminal renderer can be captured, mark this a capability blocker. Window chrome is acceptable only in native terminal evidence, clearly distinguished from page-only web evidence.
 
 2. Run the width check on the produced text and keep the JSON:
 
@@ -113,7 +120,7 @@ For a changed flow that spans screens or states, consider an early
 It checks how the product works across those transitions; it is not a sample
 that can replace the final capture matrix or the required cases below.
 
-When a change can affect a read, write, user-visible precondition, persisted or restored state, or a multi-step user flow, use the scoped state table from `skill://frontend/references/perfection/state-and-flow.md`. For stand-alone QA without a frontend handoff, use the same table structure to record the known requirements; do not infer the expected result from the current build. Pick the cases the changed path can affect, not a new cross-product of every page, theme and viewport. Unrelated copy or styling alone does not trigger this track; it still gets its applicable visual QA.
+When a change can affect a read, write, user-visible precondition, persisted or restored state, or a multi-step user flow, use the scoped state table from the bundled [state-and-flow reference](../frontend/references/perfection/state-and-flow.md). For stand-alone QA without a frontend handoff, use the same table structure to record the known requirements; do not infer the expected result from the current build. Pick the cases the changed path can affect, not a new cross-product of every page, theme and viewport. Unrelated copy or styling alone does not trigger this track; it still gets its applicable visual QA.
 
 Use [behaviour evidence](references/behaviour-evidence.md) for **Held**, **Failed**, **Re-entry**, **Switch**, **Twice** and the **first-use walk**. Act through the actual user entry point; hold or inject a failure only at an approved test boundary, not by altering the page to manufacture a result. Capture and name the build, data, user actions, observed UI, requests or other side effects, and readback where relevant. Keep **EXECUTED** observations separate from **TRACED** source findings. A test boundary can exercise a condition on the real client, but a stubbed answer cannot prove real success. Record an applicable condition you could not establish as **UNVERIFIED**, with reason, verifier and resolution.
 
@@ -121,10 +128,12 @@ Use [behaviour evidence](references/behaviour-evidence.md) for **Held**, **Faile
 
 This is the platform baseline, distilled from Apple's Human Interface Guidelines and the `frontend` skill's visually checkable rules. Run it yourself on the capture matrix before dispatching and fix what you can; then both reviewers run it again independently (Pass A owns sections G-J, Pass B owns A-F). Name the capture that supports an observed verdict. Use N/A only when the criterion or case does not apply to the scoped surface; a reachable condition without sufficient evidence is UNVERIFIED, not N/A. H12-H19 use the state and flow evidence above. `(mac)` marks macOS desktop items, `(phone)` marks items judged on the 390 captures; unmarked items apply everywhere.
 
+For A3, A13, B8, E7, F8 and F9, read the bundled [craft floor](../frontend/references/perfection/craft-floor.md) for the criteria and attribution; use the QA scope below.
+
 **A. Layout and alignment**
 - A1 Content is anchored by intent, centred or on the layout grid; nothing sits in the top-left of an otherwise empty canvas.
 - A2 Backgrounds and scrolling layouts run full-bleed to the display edges; no stray inset margin.
-- A3 Margins are symmetric; prose sits in a 65-75 character measure on desktop and at least 45 on a phone.
+- A3 Margins are symmetric; check rendered prose against the craft floor's body measure.
 - A4 (phone) Safe areas respected: bars and content inset for the home indicator, notch and status bar.
 - A5 (phone) Scrollbars are overlay; no reserved right-hand gutter.
 - A6 One scroll owner per region, no nested same-direction scrolling; a sticky or floating bar stays legible over whatever scrolls under it.
@@ -133,7 +142,7 @@ This is the platform baseline, distilled from Apple's Human Interface Guidelines
 - A9 One readable column at 390 with no horizontal scroll of primary content; nothing clips or overlaps at 1440/1920 or under empty, long-label and unbroken-string content.
 - A10 Content that continues out of view shows a cue (partial item, fade, chevron).
 - A11 (mac) Nothing important lives only at the window's bottom edge; the minimum window size keeps toolbar and content legible; the sidebar collapses when the window narrows.
-- A13 Spacing rhythm, read from computed values: the space above a section heading is at least 1.5x the space below it, and the gap between groups is at least 2x the gap inside a group (the `frontend` skill's `references/perfection/craft-floor.md`).
+- A13 Check the craft floor's heading and group spacing ratios using computed values.
 
 **B. Hierarchy**
 - B1 One primary action per view, in the prominent style (accent on its background, not its glyph); peers differ by style, never by size.
@@ -142,7 +151,7 @@ This is the platform baseline, distilled from Apple's Human Interface Guidelines
 - B4 The most important content sits top/leading in reading order; secondary detail does not crowd it.
 - B5 One or two accents per screen; toolbars and tab bars stay monochrome over colourful content; nothing decorative carries accent.
 - B6 Type hierarchy comes from weight, size and colour, holds in both themes, and uses at most two typefaces.
-- B8 Type scale floor, read from computed values: each heading step in use (display to h3, and the smallest heading to body) differs by at least 1.25x in size, and body-family roles (lead, body, small, caption, label) that sit closer also differ by weight, colour or case; a display heading stays at or under 6rem, and letter spacing never goes below -0.04em, unless the brief's chosen style route sets its own display scale or tracking (then that value is the check).
+- B8 Check the craft floor's heading steps, body-role distinctions, display size limit and minimum tracking using computed values. If the brief's chosen style route sets a display scale or tracking, check that value instead of the corresponding default.
 
 **C. Text and copy**
 - C1 Body text is at least 17 pt-equivalent at 390 (15 pt for secondary text) and 14 px on desktop; no thin weights at small sizes.
@@ -167,7 +176,7 @@ This is the platform baseline, distilled from Apple's Human Interface Guidelines
 - E4 One colour never means two things; status colours are consistent across the surface.
 - E5 Translucent surfaces keep text legible over any scrolled content: blur or vibrancy, not a plain alpha fill.
 - E6 The theme follows the system; an in-app theme control also offers "system".
-- E7 Secondary text on a tinted or coloured surface is a shade of that hue or the foreground at reduced alpha, never neutral gray; a shadow carries a y-offset and a soft blur, never a zero-offset coloured glow unless the brief asked for glowing-border cards (the `frontend` skill's ambience route).
+- E7 Check the craft floor's tint and shadow rules.
 
 **F. Consistency and brand**
 - F1 One icon set with one stroke, weight and size; icon weight matches adjacent text; no emoji used as an icon.
@@ -177,10 +186,8 @@ This is the platform baseline, distilled from Apple's Human Interface Guidelines
 - F5 Selected or active state is a wash plus a glyph; focus is a focus-visible ring on fields and a row highlight in lists; no coloured accent side-border marks state.
 - F6 Standard glyphs for standard actions (share, close, back, search, more) in their standard places.
 - F7 Windows, sheets and popovers use system shapes; one sheet or popover at a time; a popover's arrow points at its source; only an alert may appear over a popover.
-- F8 (web) Browser surfaces carry the palette in both themes: text selection, caret, visible scrollbars, focus ring, link underline offset, and tabular numerals in changing or aligned numbers; none shows the browser default (select text and focus a field in the capture to prove it).
-- F9 None of the generated scaffolds: a kicker label above a heading, an icon tile stacked over a heading in a grid of same-size cards, a hero metric with no decision behind it, a card nested in a card, monospace used as a "technical" costume. One the brief or its chosen route asked for, recorded as such, passes.
-
-A13, B8, E7, F8 and F9 are adapted from the craft floor of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0, Copyright 2025 Paul Bakaus); the license and the list of changes are in the `frontend` skill's `ATTRIBUTION.md` section 6.
+- F8 (web) Use the craft floor's browser-surface list to check palette styling instead of browser defaults in both themes. Prove selection and field focus where present in the applicable captures.
+- F9 Check the craft floor's generated scaffolds. One the brief or its chosen route asked for, recorded as such, passes.
 
 **G. Motion and feedback**
 - G1 Every animation has a cause - an interaction, a state change, an arrival; no motion on non-interactive elements, no hover that changes nothing, no permanent loop.
@@ -229,7 +236,7 @@ Read `skill://visual-qa/references/verdict-schema.json` as the parent's normaliz
 
 ## Step 3 - Obtain both independent read-only assessments
 
-For an actual rendered surface, independent review is REQUIRED before a "done" claim. Do not self-review and call the UI verified. Dispatch both oracles when the surface and reviewer capability exist; if a reviewer or capture capability is unavailable, record `blocked_capability` and do not claim that oracle passed. Pixel-perfect comparison is REQUIRED only for explicit reference-fidelity work. Give each reviewer every enumerated page, not a sample.
+For an actual rendered surface, independent review is REQUIRED before a "done" claim. Do not self-review and call the UI verified. Dispatch both oracles when the surface and reviewer capability exist; if a reviewer or capture capability is unavailable, record `blocked_capability` and do not claim that oracle passed. Pixel comparison is required for applicable reference-fidelity rows and explicit pixel-exact parity. Give each reviewer every enumerated page, not a sample.
 
 Obtain both oracle charters under the selected model's delegation guidance and any explicit native mode. Each oracle is assigned read-only scope: it reviews and reports, it cannot modify files or delegate. Each returns an assessment with concrete, located findings; the parent derives PASS, REVISE, or FAIL only when the evidence supports that verdict. Pass A proves the surface is a real design-system implementation, not a mock-only or faked-image substitute, and judges behaviour: motion, states, keyboard, platform (checklist G-J). Pass B directly opens screenshots and judges what is seen: layout, hierarchy, text, targets, themes, consistency (checklist A-F), reference fidelity and CJK.
 
@@ -271,7 +278,7 @@ STATE AND FLOW EVIDENCE:
 {Scoped state table, case-to-item map, expected outcomes and preserve/clear assertions. Per case: real user steps; current build/data; capture, request/side-effect log and readback as applicable; whether the observed result came from the real path or a test boundary; separate EXECUTED and TRACED evidence; any UNVERIFIED condition with reason, verifier and resolution. If the change has no such cases, give the scope reason.}
 
 SHARED SCRIPT EVIDENCE (when applicable; reference, not verdict):
-{Paste the applicable image-diff and/or tui-check JSON, or say neither applies. Use alphaChannelIntact when image-diff evidence applies.}
+{Paste the applicable image-diff, tui-check and detect JSON, with the detect coverage record, or say which do not apply. Use alphaChannelIntact when image-diff evidence applies. For explicit pixel-exact parity, include the untouched baseline identity and capture route, matched input/state record, and per-pair diff or missing proof from Step 2.}
 
 CHECKLIST (sections G-J, pasted verbatim):
 {Paste checklist sections G, H, I, J from the skill.}
@@ -322,10 +329,13 @@ SOURCE CODE:
 {For web: include the rendered text/content, components, typography, layout, and style code. For TUI: include render code that controls wrapping, width, and wide-character handling.}
 
 SCRIPT EVIDENCE (required only for applicable rows):
-{Paste the applicable image-diff and/or tui-check JSON, or say neither applies.}
+{Paste the applicable image-diff, tui-check and detect JSON, with the detect coverage record, or say which do not apply. For explicit pixel-exact parity, include the untouched baseline identity and capture route, matched input/state record, and per-pair diff or missing proof from Step 2.}
 
-CHECKLIST (sections A-F, pasted verbatim):
-{Paste checklist sections A, B, C, D, E, F from the skill.}
+PIXEL-EXACT PARITY CRITERIA (only when required):
+{Copy the pixel-diff verdict paragraph from Step 2's pre-change baseline section into this packet so the reviewer can apply it without opening another skill.}
+
+CHECKLIST (sections A-F, with shared criteria expanded):
+{Paste sections A-F. From the bundled craft floor read for the checklist above, include the body-measure criterion inline in A3 alongside its margin check, and expand A13, B8, E7, F8 and F9 with their applicable criteria. Preserve each item ID, QA scope and evidence requirements; do not send a bare pointer or require the reviewer to open another skill.}
 
 USE THE EVIDENCE:
 - Open every rendered capture even when neither script applies. For paired reference comparisons (image-diff), use diffRatio and similarityScore and inspect every hotspots[] entry (gridX, gridY, x, y, width, height, diffRatio). Explain the visual cause of each flagged region from the pixels and source/content together.
@@ -333,7 +343,7 @@ USE THE EVIDENCE:
 
 CHECK:
 1. Checklist sections A-F, item by item, across the supplied applicable capture matrix: PASS, FAIL, UNVERIFIED or N/A. Do not require out-of-scope widths, themes or states. If a required capture is missing, mark UNVERIFIED with what is missing, who can verify and whether the evidence is reachable here. Every FAIL is BLOCKING.
-2. When a reference packet exists, compare ACTUAL against REFERENCE pixel-perfectly, region by region: page bounds, header/nav, hero, cards, grids, charts, media, typography, copy, color tokens, radius, shadow, border, icon size, spacing, alignment, scroll position, and state. Anything off beyond unavoidable rasterization/rounding is a finding. The overview text is part of the target: missing or rearranged reference content is a finding even if the screenshot looks plausible.
+2. When a reference packet exists, compare ACTUAL against REFERENCE pixel-perfectly, region by region: page bounds, header/nav, hero, cards, grids, charts, media, typography, copy, color tokens, radius, shadow, border, icon size, spacing, alignment, scroll position, and state. Anything off beyond unavoidable rasterization/rounding is a finding. The overview text is part of the target: missing or rearranged reference content is a finding even if the screenshot looks plausible. For explicit pixel-exact parity, apply the supplied PIXEL-EXACT PARITY CRITERIA instead of rounding tolerance.
 3. CJK precision:
    - Web: natural CJK line breaking for display and body text. Inspect every page's screenshot for this, not a sample. A high `similarityScore` never excuses a break: each class below is REVISE/FAIL and blocking regardless of similarityScore. Flag every one of:
      - a particle or ending orphaned onto its own line, for example `핵심 자료 / 도` or `끝에서 / 만난다`.
@@ -419,9 +429,9 @@ Run this step IN ADDITION to Steps 1-4 when the original user task has a concret
 node "$SKILL_DIR/scripts/visual-qa.mjs" image-diff <reference.png> <actual.png>
 ```
 
-   It judges whether layout geometry, spacing, design tokens (color, type, radius, shadow), and the design itself are identical to the target, region by region. Anything off by more than rounding is a finding.
+   It judges whether layout geometry, spacing, design tokens (color, type, radius, shadow), and the design itself are identical to the target, region by region. Anything off by more than rounding is a finding. If this track also requires explicit pixel-exact parity, give the visual oracle the same Step 2 verdict criteria supplied to Pass B and apply them instead of rounding tolerance.
 
-2. Code-level design-system fidelity (code oracle). Dispatch through native task with `agent: "reviewer"` inside its `tasks[]` entry.
+2. Code-level design-system fidelity (code oracle). Dispatch the native `reviewer` through the live task shape using the [native dispatch procedure](../run-parallel-work-batch/references/native-dispatch.md#2-fan-out). On a batch host, put the role in its `tasks[]` entry; on a single-item host, use only the advertised single-item contract. If that route cannot provide the required independent code review, record the oracle as incomplete; a missing required assessment blocks reference-fidelity completion.
 
    Its charter is code-diff bugs that violate the stated source/token/DOM/layer fidelity contract: inspect the current diff, consumers and reference artifacts, and report concrete regressions such as a pasted-image substitute or a hierarchy that cannot implement the target. General aesthetic judgments belong to the visual oracle. Both return assessments with concrete blockers and inspected evidence. The parent preserves each raw response, including the code reviewer's native format, and normalizes supported findings into `references/verdict-schema.json`; neither oracle must emit that custom schema. Missing evidence or coverage blocks completion.
 

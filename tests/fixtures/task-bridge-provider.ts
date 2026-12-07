@@ -9,7 +9,7 @@ interface FixtureApi {
   on(event: "before_subagent_spawn", handler: (event: { agent: string }) => { model: string }): void;
 }
 
-export default function taskBridgeFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): void {
+export default async function taskBridgeFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): Promise<void> {
   const base = process.env.OMP_TASK_BRIDGE_BASE;
   if (!base || new URL(base).hostname !== "127.0.0.1") throw new Error("Task bridge probe requires loopback");
   api.registerProvider(provider, {
@@ -24,5 +24,5 @@ export default function taskBridgeFixture(api: Parameters<typeof installPreset>[
     if (event.agent !== "contract") throw new Error(`Unexpected test agent: ${event.agent}`);
     return { model: `${provider}/${childModel}` };
   });
-  installPreset(api);
+  await installPreset(api);
 }

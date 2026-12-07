@@ -1,6 +1,7 @@
 ---
 name: data-scientist
 description: "Processes and analyzes data with resident-kernel engines (DuckDB, Polars) and one-shot tools. Use for CSV/parquet/JSON analysis, group-by/join/aggregation, time series, distributions, cleaning, or plotting a dataset."
+disable-model-invocation: true
 ---
 
 # Data Scientist: Hybrid-Engine Data Processing
@@ -12,18 +13,10 @@ decide where the computation should live before touching the data.
 
 ## Execution surfaces: resident kernel first
 
-A persistent REPL/eval kernel (many harnesses expose one for JavaScript and Python) is the
-default surface. Reason: each one-shot process pays roughly a second of spawn-plus-import
-overhead and re-scans the input file, while a resident connection amortizes both — after a
-one-time load, repeat queries return in milliseconds. Exploration is repeat queries, so this
-difference dominates the session.
-
-1. **JavaScript kernel (Bun):** probe whether `@duckdb/node-api` is already installed/resolvable. Use static imports in a project script loaded into eval; keep the connection across cells. Do not run an installer automatically.
-2. **Python kernel:** probe duckdb, polars, pyarrow, numpy and matplotlib availability before importing the needed engines; never assume they are resident. Use the installed subset, or stdlib csv/json/statistics for small exact tasks.
-3. **Isolated one-shot:** use an existing Python/uv environment for memory-heavy or crash-prone work; dependency resolution/install requires a separate explicitly authorized setup step.
-4. **No kernel:** batch questions through already-installed engine CLIs or a Python script.
-
-Per-surface patterns and pitfalls: read `references/execution-surfaces.md` before first use.
+Keep repeated queries in a resident kernel to reuse the connection and avoid rescanning the
+input. Use an existing isolated environment for large or crash-prone queries, or batch queries
+in one process when there is no kernel. Read [execution surfaces](references/execution-surfaces.md)
+before the first query for package probes and engine-specific constraints.
 
 ## Engine selection
 
@@ -47,28 +40,9 @@ of trusting remembered multipliers.
 
 ## Placement: decide where the computation lives
 
-Probe before you compute — one cell: file size, free RAM, and (when unclear) a row count via
-a direct scan. Then place the work:
-
-- **Load into memory** when the working set stays within roughly a quarter of free RAM AND
-  the session will run repeated queries: `CREATE TABLE t AS SELECT ...` (or a collected
-  DataFrame) once, then iterate. One scan up front converts every later query from a file
-  re-scan into milliseconds.
-- **Query in place / stream** when the question is single-pass, or the data exceeds RAM:
-  DuckDB reads files directly (`FROM 'data.csv'`); past RAM, cap DuckDB's memory and let it
-  spill, or use Polars' streaming engine in the Python kernel. NEVER load a larger-than-RAM
-  dataset fully into memory — swapping stalls the whole machine, while streaming merely
-  takes longer.
-- **Query remotely, in place** when the data lives elsewhere: DuckDB reads http(s)/S3
-  Parquet with projection/predicate pushdown when supported; CSV usually requires scanning
-  the stream. Query only the needed data and report actual network behavior. When data sits
-  in a database, aggregate there in its own SQL at the reader's required grain and return
-  the aggregate result rows, not a table dump. When data sits on another machine you can execute
-  on, ship the query to the data and return the small result. Rule: result much smaller
-  than data — move the query; repeated local iteration planned — move a pruned copy of the
-  data once.
-
-Sizing heuristics and recipes: `references/placement.md`.
+Probe input size and available memory before an eager load. Use
+[placement](references/placement.md) to choose a resident table, direct scan, bounded streaming
+or remote aggregation. Never load a working set larger than available RAM.
 
 ## Hard rules
 
@@ -81,8 +55,8 @@ Sizing heuristics and recipes: `references/placement.md`.
 
 ## Output contract
 
-Answer the question; report row counts and timing for anything heavy; then stop — no bonus
-charts, no extra exploration passes beyond what the question needed. Chart when asked, or
+Answer the question. Retain query, input identity, grain, filters, and null/duplicate handling;
+report row counts and timing for anything heavy. Stop without extra exploration. Chart when asked, or
 when the answer is a shape (trend, distribution, comparison) that prose cannot carry — then
 follow `references/visualization.md` including its visual QA step.
 
@@ -90,9 +64,7 @@ follow `references/visualization.md` including its visual QA step.
 
 | Read | When |
 | --- | --- |
-| `references/execution-surfaces.md` | before the first query on any surface: kernel patterns, one-shot recipes, escalation rules |
 | `references/polars-lane.md` | DataFrame-shaped pipeline or data past RAM: current API, Arrow handoff, package sets |
-| `references/placement.md` | before heavy or remote work: sizing probe, memory limits, remote reads |
 | `references/visualization.md` | before any chart: type selection, quality bar, CJK fonts, visual QA |
 | `references/uv-setup.md` | uv missing or broken on this machine |
 

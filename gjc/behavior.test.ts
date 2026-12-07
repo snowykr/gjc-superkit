@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { gpt62Body } from "../prompts/models/gpt-6.2";
 import { EXECUTION_ORDER } from "../prompts/models/execution-tooling.js";
 import { SPECIALIST_REPLY, SPECIALIST_VERIFICATION } from "../prompts/models/shared-prompt.js";
+import { renderPreset } from "../src/request/presets";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 
-const SOURCE_PIN = "81fbf9dc3356390b7efdc4bb113deec710ddf9dd";
+const SOURCE_PIN = "710f1d6726d1199f727734cc3db67fff3d6b06e0";
+const ORIGINAL_BODY_PIN = "81fbf9dc3356390b7efdc4bb113deec710ddf9dd";
 
 const ASK_GUIDANCE =
   "The `ask` tool waits for an answer; use it only as permitted by the host's routing and interaction rules.";
@@ -93,19 +96,54 @@ describe("shipped source composition", () => {
     }
   });
 
-  test("long source guidance is imported, not copied into behavior.ts", () => {
-    const source = readFileSync(new URL("./behavior.ts", import.meta.url), "utf8");
-    expect(source).toContain('from "../prompts/models/gpt-6.2"');
-    expect(source).toContain("gpt62Body(");
-    for (const fragment of [
+  test("behavior composition imports the model source instead of embedding it", async () => {
+    const sentinel = "GJC_TEST_GPT62_MODULE_SENTINEL";
+    const build = await Bun.build({
+      entrypoints: [fileURLToPath(new URL("./behavior.ts", import.meta.url))],
+      target: "bun",
+      format: "esm",
+      plugins: [{
+        name: "gpt62-source-sentinel",
+        setup(builder) {
+          builder.onResolve({ filter: /^(\.\.\/)+prompts\/models\/gpt-6\.2$/ }, () => ({
+            path: "gpt62-source-sentinel",
+            namespace: "gjc-behavior-test",
+          }));
+          builder.onLoad({ filter: /.*/, namespace: "gjc-behavior-test" }, () => ({
+            contents: `export function gpt62Body() { return ${JSON.stringify(sentinel)}; }`,
+            loader: "js",
+          }));
+        },
+      }],
+    });
+    if (!build.success) throw new Error(build.logs.map(log => log.message).join("\n"));
+    const artifact = build.outputs[0];
+    if (!artifact) throw new Error("behavior bundle produced no entry output");
+    const composed = await import(
+      `data:text/javascript;base64,${Buffer.from(await artifact.text()).toString("base64")}`,
+    ) as { buildBehavior: typeof buildBehavior };
+
+    const actual = composed.buildBehavior(false, []);
+    expect(actual).toContain(sentinel);
+    expect(actual.startsWith(ADDITION_MARKER)).toBe(true);
+    for (const embedded of [
       "After a failure, use what it ruled out",
       "Read affected code and callers before changing behavior",
       "For visual changes, render the result",
       "Lead with the answer to the user's question",
       "Distinguish observation from inference",
     ]) {
-      expect(source).not.toContain(fragment);
+      expect(actual).not.toContain(embedded);
     }
+  });
+
+  test("the relocated presets module executes the reviewed gpt62 body", async () => {
+    const rendered = renderPreset({ id: "gpt-6.2-astra" }, { surface: "terminal", toolNames: ["read"] });
+    expect(rendered?.name).toBe("gpt-6.2");
+    expect(rendered?.prompt).toContain("Deliver the outcome requested in the user's language.");
+    expect(rendered?.prompt).toContain("Read affected code and callers before changing behavior");
+    expect(rendered?.prompt).not.toContain("OMP Eval");
+    expect(await Bun.file(new URL("../presets.ts", import.meta.url)).exists()).toBe(false);
   });
 
   test("marker, provenance, and license wrap the complete addition", () => {
@@ -228,7 +266,14 @@ describe("machine-readable adaptation coverage", () => {
   const coverage = JSON.parse(
     readFileSync(new URL("./prompt-adaptations.json", import.meta.url), "utf8"),
   ) as {
-    source: { path: string; pin: string; license: string; surface: string };
+    source: {
+      path: string;
+      pin: string;
+      license: string;
+      surface: string;
+      bodyUnchangedSince: string;
+      closureUpdate: string;
+    };
     adaptations: Array<{
       id: string;
       kind: string;
@@ -246,9 +291,11 @@ describe("machine-readable adaptation coverage", () => {
     expect(coverage.source.pin).toBe(SOURCE_PIN);
     expect(coverage.source.license).toBe("gjc/LICENSE");
     expect(coverage.source.surface).toBe("terminal");
+    expect(coverage.source.bodyUnchangedSince).toBe(ORIGINAL_BODY_PIN);
+    expect(coverage.source.closureUpdate).toContain("../../src/request/presets");
   });
 
-  test("maps every gpt62Body and presets.ts adaptation to emitted text", () => {
+  test("maps every gpt62Body and src/request/presets.ts adaptation to emitted text", () => {
     const ids = coverage.adaptations.map(entry => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const required of [
@@ -276,7 +323,7 @@ describe("machine-readable adaptation coverage", () => {
     }
   });
 
-  test("names every presets.ts wrapper outside gpt62Body", () => {
+  test("names every src/request/presets.ts wrapper outside gpt62Body", () => {
     const raw = readFileSync(new URL("./prompt-adaptations.json", import.meta.url), "utf8");
     for (const wrapper of [
       "routingLine",

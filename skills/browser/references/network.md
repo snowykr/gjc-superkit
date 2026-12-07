@@ -4,41 +4,28 @@ Prefer passive traffic observation when a page already fetched the structured da
 A response is evidence of what arrived, not automatic proof that it is complete or authoritative.
 Verify status, MIME, schema, pagination and requested scope. Do not replay a private endpoint,
 mutate requests or export account data merely because its URL appeared in a log.
+Use `help://eval/browser` for live filter syntax, timeouts, return shapes and backend limits.
 
 ## Passive request JSON
 
-`tab.requests({ filter?, type?, method?, status?, since?, clear?, limit? })` returns bounded request
-records with stable IDs, URLs, methods, status, timing and headers. `type` is a resource type or
-list. In 19.4, a string filter without `*` is a substring; `*` matches within a path segment and
-`**` can cross segments, for example `"**/cart.php"`. On older hosts use the advertised syntax;
-if direct helpers cannot transfer a required `RegExp`, construct it inside `tab.run`.
-Use the live host's retention limit: this is bounded history, not a complete flight recorder.
+Filter `requests` to the relevant traffic; read the selected `request(id)` before eviction.
+Inspect its content type and truncation, decoding a returned binary `{ base64 }` body only when
+needed. Bounded history or a truncated body cannot prove completeness. Credential-header redaction
+does not sanitize URLs, bodies, HARs or custom secret headers; redact before sharing.
 
-In [19.4](https://github.com/can1357/oh-my-pi/blob/v19.4.0/docs/tools/browser.md), both request
-helpers redact the values of `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`.
-That does not sanitize URLs, bodies, HARs or custom secret headers. Keep only the evidence needed
-and redact private data before sharing it.
-
-On Chromium, `tab.request(id)` reads a retained record and lazily obtains its response body. Text
-bodies are strings; binary bodies use `{ base64 }`. `contentType` and `bodyTruncated` describe the
-body. The earlier OMP 18.18.6 implementation check found a 1 MiB return cap; follow the live limit,
-and never use a truncated payload to prove a complete dataset. Read records before eviction and
-keep only relevant, authorized evidence.
-
-Inspect the returned backend before choosing body evidence. Owned WebKit (ABKit) captures every
-resource load, with XHR labeled `fetch` and no timings, but captures no response bodies:
-`request(id)` has no `body`, and a response's `text()` throws. Tern captures fetch/XHR plus navigation
-responses, not images/scripts/styles; its request bodies cover only the current document. When
-authorized page-visible data is available, `evaluate` can read it on WebKit, but that is page data,
-not a captured wire response or a HAR body. Do not refetch a private endpoint as an automatic
-substitute. A requirement for captured response bodies needs a capable authorized connection,
-usually Chromium; never replace an authenticated session with an unrelated owned browser.
+Check the backend before choosing body evidence. WebKit cannot capture wire response bodies,
+and Tern has partial traffic coverage. Authorized WebKit page-visible data read via `evaluate`
+is not a wire response or a HAR body. Use a capable authorized connection for actual bodies;
+do not automatically refetch a private endpoint or replace an authenticated criterion with an
+unrelated owned browser.
 
 ## Subscribe before the triggering action
 
-An event waiter and the action must share one `tab.run`. An outer direct wait can hold the named
-tab busy and prevent the click. Functions inside a run cannot capture outer variables; pass actual
-observed inputs through args when needed.
+An event waiter and its action must share one `tab.run`; separate calls can leave the named tab
+busy and block the trigger. Use response and navigation waiters inside the run, not as direct
+outer helpers. Raise the containing Eval/run budget as needed; a long event timeout alone does not
+expand it. Follow the live syntax; if a required `RegExp` cannot be passed directly, construct it
+inside the run.
 
 For a task-owned Chromium test form with `button[type=submit]` that sends `/api/echo`, this captures
 the exact response and then separately verifies the rendered postcondition. The body-reading
@@ -57,9 +44,8 @@ console.log(responseEvidence);
 Use selectors and response patterns established from the actual target, not these fixture values.
 On real flows filter by the relevant method/request when several responses share a URL. Wait for the
 specific success/error text, URL or selector afterward. A 200 response can still contain an error.
-Navigation waits and download waits follow the same subscribe-before-trigger pattern. Direct
-`waitForText` and selector waits can be used after a completed action to inspect a persistent state.
-Never substitute a fixed delay for an observable condition.
+Navigation and download waits use the same order; validate the completed download before reading
+its file. Direct text or selector waits can verify persistent postconditions after the action.
 
 ## Infinite scroll and pagination
 
@@ -76,105 +62,58 @@ counts, endpoint shapes or stable IDs from unrelated sites.
 
 ## Controlled request interception
 
-Interception changes behavior. Use it only for an authorized test or a requested network policy,
-not as proof of the unmodified production flow. Native persistent routes use declarative options,
-not a Playwright route callback:
-
-```js
-await tab.route("**/api/echo", {
-  resourceType: "fetch",
-  status: 503,
-  contentType: "application/json",
-  body: { error: "Controlled test failure" },
-});
-```
-
-Verify the application's error path, then `await tab.unroute("**/api/echo")` in a finally path.
-Options include `abort`, `resourceType`, `status`, `headers`, `contentType`, `body` and `delay`.
-`routes()` describes active routes. Preserve unrelated routes; do not use blanket `unroute()` on a
-borrowed tab. `allowed_domains` can enforce supported host restrictions but is not a sandbox.
-
-Raw Puppeteer request listeners/interception inside a run are scoped to that run and cleaned up;
-`tab.route` persists until unroute or tab close. Passive capture is preferable when only reading
-traffic. Tern capture covers fetch/XHR and navigation responses; its routes support fetch/XHR only.
-Owned WebKit routes also support fetch/XHR only and wrap page-world APIs, making interception
-detectable. Do not confuse WebKit's all-resource passive capture with complete interception, or
-claim complete images/scripts/styles/WebSocket coverage on Tern.
+Interception changes behavior. Use it only for an authorized test or requested network policy,
+not as proof of the unmodified flow. Install the narrow test route, verify the actual application
+postcondition, then remove only that route in a finally path. Do not use blanket `unroute()` on
+a borrowed tab or mistake all-resource passive capture for all-resource interception.
+`allowed_domains` is not a sandbox or an authorization grant.
 
 ## Cursor-based console and error evidence
 
-Use this recipe when the live host advertises cursor-based diagnostics:
-`console({ level?, since?, limit?, clear? })` and `errors({ since?, limit?, clear? })` each return
-`{ entries, nextSeq, dropped }`. It is an envelope, not an array. Read `.entries` in JavaScript or
-`["entries"]` in Python. `since` is a sequence cursor, not a timestamp or a request-log cursor.
-
-In [OMP 19.3.0](https://github.com/can1357/oh-my-pi/blob/v19.3.0/docs/tools/browser.md#L105),
-the first `console()` or `errors()` call on a public tab starts recording both streams.
-`captureStartedAt`, when present, is the Unix time in milliseconds at which recording began;
-events before it were not recorded. Local and development pages record from load.
-An empty result is not evidence of a clean load if capture began after navigation.
-
 Record separate console/error cursors before navigation or the triggering action, without clearing
-history. After the actual scenario and its semantic wait, read the later entries:
+history. On a public tab, arm capture before navigation if the claim covers page load: no entries
+exist for time before `captureStartedAt`. Keep the boundaries of what was recorded. After the
+scenario and its semantic wait, read the later entries:
 
 ```js
 // Before the authorized scenario, on its already-open handle:
 const consoleBefore = await tab.console();
 const errorsBefore = await tab.errors();
-let consoleCursor = consoleBefore.nextSeq;
-let errorCursor = errorsBefore.nextSeq;
 
 // After the scenario and its expected-state wait:
-const consoleBatch = await tab.console({ since: consoleCursor });
-const errorBatch = await tab.errors({ since: errorCursor });
+const consoleBatch = await tab.console({ since: consoleBefore.nextSeq });
+const errorBatch = await tab.errors({ since: errorsBefore.nextSeq });
 console.log({
   consoleEntries: consoleBatch.entries,
   errorEntries: errorBatch.entries,
   captureStartedAt: consoleBefore.captureStartedAt ?? errorsBefore.captureStartedAt,
-  startCursors: { console: consoleCursor, errors: errorCursor },
-  cursors: { console: consoleBatch.nextSeq, errors: errorBatch.nextSeq },
-  droppedBefore: { console: consoleBefore.dropped, errors: errorsBefore.dropped },
-  droppedAfter: { console: consoleBatch.dropped, errors: errorBatch.dropped },
+  console: { from: consoleBefore.nextSeq, to: consoleBatch.nextSeq,
+    droppedBefore: consoleBefore.dropped, droppedAfter: consoleBatch.dropped },
+  errors: { from: errorsBefore.nextSeq, to: errorBatch.nextSeq,
+    droppedBefore: errorsBefore.dropped, droppedAfter: errorBatch.dropped },
 });
-consoleCursor = consoleBatch.nextSeq;
-errorCursor = errorBatch.nextSeq;
 ```
 
-Pass each returned `nextSeq` as that stream's next `since` for subsequent checkpoints, rather than
-re-reading and duplicating the full history. If a `limit` splits a retained batch, continue from
-its cursor within the task's collection allowance. Preserve the starting cursors and drop metadata
-with the action/state journal. On the pinned native capture, `dropped` counts buffer-overflow
-evictions since the last clear, not the number of errors or a per-scenario loss count; compare
-baseline and final counts and report any coverage uncertainty. An empty `entries` array does not
-prove lossless coverage when history was dropped or the selected backend cannot capture the
-required source. `clear: true` and `clearConsole()` destroy shared diagnostic history, including
-the other diagnostic stream; do not use them to isolate a scenario on a shared/borrowed tab.
-
-Older hosts follow their live return shape and timeout contract; do not assume 18.20 envelopes,
-manufacture sequence cursors, add a wrapper or upgrade the host to make this recipe appear to work.
-For long evidence work on 18.20, direct helpers and `tab.run` without an explicit timeout inherit
-a longer Eval-cell timeout. Raise that cell budget where needed; wait timeouts remain milliseconds
-and an explicit run timeout is still explicit. See [commands.md](commands.md#tabs-and-execution).
+Continue from each stream's own `nextSeq` at subsequent checkpoints or when a limit splits a batch.
+Keep cursors and overflow counts with the action log. `dropped` is cumulative since clear, not an
+error count or per-scenario loss count. An empty batch does not prove clean coverage when entries
+were dropped or the backend cannot capture the source. Do not clear shared diagnostic history:
+`clear: true` and `clearConsole()` clear both streams. If the live host lacks these cursors,
+record that gap rather than upgrading or adding a compatibility wrapper.
 
 ## HAR, Chromium traces and step records
 
 These artifacts have different formats:
 
-- `await tab.harStart({ content: "none" })` starts a HAR recording. `none` avoids response bodies,
-  not all sensitive URLs/headers. Use `text` or `all` only when required and permitted on a backend
-  that can capture the needed bodies. WebKit HAR has no response bodies regardless of that option;
-  Tern retains its partial traffic coverage. A HAR with entries is not proof of body completeness.
-- `await tab.harStop({ path: actualEvidencePath })` saves a HAR and returns its path. Supply a real,
-  task-owned absolute or cwd-relative path; a long recording still depends on bounded retained
-  requests. Confirm that the expected entries are present before claiming full coverage.
-- `await tab.traceStart({ screenshots: true })`, followed by
-  `await tab.traceStop({ path: actualTracePath })`, saves a Chromium performance trace. It is not
-  OmOWright's `trace.jsonl` step log. Tracing is connection-level and can conflict with another
-  trace on the same shared browser; do not stop a recording you did not start.
-- On 18.20, `console()` and `errors()` provide diagnostic envelopes: retain their `entries`,
-  `nextSeq` and `dropped` as above. Screenshots and the action log establish actual before/after
-  page states. CPU profiles and video recording are separate optional facilities, not required for
-  every browser task.
+- Start HAR before the scenario with `harStart({ content: "none" })` when bodies are unnecessary;
+  `none` does not remove all sensitive URLs/headers. Use `text` or `all` only for necessary,
+  authorized content on a capable backend. Save via `harStop({ path: actualEvidencePath })` to a
+  task-owned path. Confirm the expected retained entries and bodies, not just the file's existence.
+- A Chromium performance trace (`traceStart({ screenshots: true })`, then
+  `traceStop({ path: actualTracePath })`) is not OmOWright's `trace.jsonl` step log. Tracing is
+  connection-level and can conflict with another trace on a shared browser.
+- Console/errors, DOM/a11y and performance metrics answer different questions. Screenshots and
+  the action log show before/after state. CPU profiles and video are optional, separate evidence.
 
 For reconstructable QA, record the action/expected state, actual response or source result, relevant
 console/error entries, before/after capture paths and tested runtime/backend. Stop each recording
@@ -182,9 +121,8 @@ that this task successfully started in a finally path; preserve a primary failur
 fails. Do not add trace wrappers merely to reproduce upstream's package format. Inspect the actual
 returned artifacts and redact secrets/private data before external sharing.
 
-Tern and owned WebKit have no Chromium tracing/profiling. Missing wire or trace coverage stays an
-exact capability gap; server logs and semantic page state can supply other evidence without being
-relabeled as that trace.
+Missing wire or trace coverage stays an exact capability gap; server logs and semantic page state
+can supply other evidence without being relabeled as that trace.
 
 ## Cookies and sessions
 
@@ -193,3 +131,5 @@ Use the authorized existing relay/CDP tab for authenticated criteria. Imports in
 profile require an explicitly supplied/authorized state artifact; keep it private and do not claim
 that device-bound or tab-bound sessions will transfer. Never clear real user cookies/storage to
 recover a failed test, and never print tokens or secret response bodies in a general network report.
+Native clipboard helpers likewise do not authorize reading unrelated secrets or replacing the
+user's clipboard.

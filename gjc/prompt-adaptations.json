@@ -1,7 +1,9 @@
 {
   "source": {
     "path": "prompts/models/gpt-6.2.ts",
-    "pin": "81fbf9dc3356390b7efdc4bb113deec710ddf9dd",
+    "pin": "710f1d6726d1199f727734cc3db67fff3d6b06e0",
+    "bodyUnchangedSince": "81fbf9dc3356390b7efdc4bb113deec710ddf9dd",
+    "closureUpdate": "The complete gpt62Body, shared-prompt.js and execution-tooling.js text is unchanged from 81fbf9dc3356390b7efdc4bb113deec710ddf9dd. At the reviewed 710f1d6726d1199f727734cc3db67fff3d6b06e0 revision only the type-only PresetOptions import moved from ../../presets to ../../src/request/presets, so the source/type closure must be copied at that relocated nested path.",
     "license": "gjc/LICENSE",
     "surface": "terminal",
     "note": "GJC's extension context exposes no app/terminal metadata, so the ordinary terminal source is used. The app-only branch is omitted rather than guessed."
@@ -25,7 +27,7 @@
       "source": "adapter",
       "coverage": "Emitted provenance names the pinned model source, the MIT license, and the license's copyright notices.",
       "requires": [
-        "81fbf9dc3356390b7efdc4bb113deec710ddf9dd",
+        "710f1d6726d1199f727734cc3db67fff3d6b06e0",
         "MIT license",
         "Copyright (c) 2025 Mario Zechner",
         "Copyright (c) 2026 Yeongyu Kim and senpi contributors"
@@ -107,7 +109,7 @@
       "id": "host-communication",
       "kind": "adapt",
       "scope": "both",
-      "source": "gpt-6.2.ts progress paragraph and presets.ts routingLine/progressReport",
+      "source": "gpt-6.2.ts progress paragraph and src/request/presets.ts routingLine/progressReport",
       "coverage": "OMP routing, handoff, and progress ceremonies defer to the host's existing communication rules while preserving the update substance: outcome, evidence or blocker, and next action only while work remains.",
       "requires": [
         "Follow the host's existing communication rules"
@@ -121,7 +123,7 @@
       "id": "execution-order",
       "kind": "preserve",
       "scope": "both",
-      "source": "presets.ts parallelRules / execution-tooling.js EXECUTION_ORDER",
+      "source": "src/request/presets.ts parallelRules / execution-tooling.js EXECUTION_ORDER",
       "coverage": "Parallel reads and sequential side effects are imported verbatim from the existing execution-tooling source.",
       "requires": [
         "Run independent reads, searches, and lookups in parallel. Inspect every tool result.",
@@ -132,7 +134,7 @@
       "id": "pending-results",
       "kind": "adapt",
       "scope": "both",
-      "source": "presets.ts waitRules",
+      "source": "src/request/presets.ts waitRules",
       "coverage": "Pending-result and running-check obligations remain, routed through the host's actual wait or result-delivery mechanism instead of an OMP wait tool. Native supported wait tools remain permitted; shell polling, sleeps and repeated status reads are not substitutes.",
       "requires": [
         "follow the host's actual wait or result-delivery mechanism",
@@ -143,7 +145,7 @@
       "id": "refusals",
       "kind": "preserve",
       "scope": "both",
-      "source": "presets.ts refusals",
+      "source": "src/request/presets.ts refusals",
       "coverage": "A denial or refusal remains final; it cannot be reached by another tool, command, path, or host. Main reports it as final or blocked; a subagent reports it to the parent.",
       "requires": [
         "## Refusals are final",
@@ -154,7 +156,7 @@
       "id": "delegation",
       "kind": "adapt",
       "scope": "main",
-      "source": "presets.ts delegationRule",
+      "source": "src/request/presets.ts delegationRule",
       "coverage": "Maps the OMP task launch rule to GJC's actual `task` tool when it is exposed to a main agent. GJC launches each task detached, so work continues while the host delivers the result. No task schema, wait control, or workflow flag is invented.",
       "requires": [
         "A `task` is for an independent track that runs beside yours",
@@ -180,7 +182,7 @@
       "id": "todo-only-rule",
       "kind": "adapt",
       "scope": "main",
-      "source": "presets.ts todoRule",
+      "source": "src/request/presets.ts todoRule",
       "coverage": "The no-todo-only-turn rule is emitted only with an active todo_write tool and uses its real name.",
       "requires": [
         "Never make a `todo_write`-only turn"
@@ -220,7 +222,7 @@
     {
       "id": "omp-async-rules",
       "scope": "both",
-      "source": "presets.ts asyncRules / execution-tooling.js buildAsyncRules",
+      "source": "src/request/presets.ts asyncRules / execution-tooling.js buildAsyncRules",
       "reason": "The OMP async bash and task parameter flags are not GJC contracts; GJC task launches detached and the host owns result delivery.",
       "forbids": [
         "Use async by default for finite calls",
@@ -230,7 +232,7 @@
     {
       "id": "omp-shell-state",
       "scope": "both",
-      "source": "presets.ts shellRules / execution-tooling.js SHELL_STATE",
+      "source": "src/request/presets.ts shellRules / execution-tooling.js SHELL_STATE",
       "reason": "The GJC bash tool owns its working-directory and shell-state contract; the OMP shell section would be a guessed duplicate.",
       "forbids": [
         "## OMP shell execution",
@@ -240,7 +242,7 @@
     {
       "id": "omp-wait-tool",
       "scope": "both",
-      "source": "presets.ts waitRules / execution-tooling.js buildPendingResults",
+      "source": "src/request/presets.ts waitRules / execution-tooling.js buildPendingResults",
       "reason": "No OMP wait tool or delivery ceremony is injected; only the host's actual result-delivery obligation is stated.",
       "forbids": [
         "native `wait` guidance",
@@ -250,7 +252,7 @@
     {
       "id": "omp-task-schema-fields",
       "scope": "both",
-      "source": "presets.ts hasTask branch and OMP task schema",
+      "source": "src/request/presets.ts hasTask branch and OMP task schema",
       "reason": "OMP task fields, async flags, and completion-probe options are not guessed. The actual GJC `task` launch tool and its detached return are used, with `subagent` for lifecycle await.",
       "forbids": [
         "task's advertised asynchronous",
@@ -261,7 +263,7 @@
     {
       "id": "omp-routing-handoff-ceremony",
       "scope": "both",
-      "source": "presets.ts routingLine and shared-prompt.js handoff sections",
+      "source": "src/request/presets.ts routingLine and shared-prompt.js handoff sections",
       "reason": "GJC's own communication rules govern openings, handoffs, and progress; the OMP routing and handoff ceremony is not added.",
       "forbids": [
         "Open a new request with one short routing line",
@@ -280,6 +282,19 @@
         "Prewalk",
         "Moonshot",
         "workpool"
+      ]
+    },
+    {
+      "id": "omp-release-provider-workflows",
+      "scope": "both",
+      "source": "OMP release checker and provider request workflows, including the independent root OMP entry",
+      "reason": "The GJC extension is guidance-only. It does not import or activate OMP's update/release checker, provider request workflows, network transport, or authentication authority, and the OMP root entry stays separate from the native GJC 0.22.3 manifest route.",
+      "forbids": [
+        "release checker",
+        "provider workflow",
+        "checkForRelease",
+        "fetchLatestTag",
+        "auth.json"
       ]
     }
   ]

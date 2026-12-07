@@ -15,6 +15,8 @@ The run proves the change; a test proves that the next change cannot silently un
 
 A test that fails on the unchanged base is a product bug to fix at its owner; a test your own change turns red is fixed at the code or at the test. Neither is deleted or edited green to unblock a run.
 
+If two different changes relying on the same premise fail this check, read [the failed-premise procedure](../../../debugging/references/methodology/failed-premise.md) before changing the test or implementation again on that premise.
+
 ### Check for example-only fixes
 
 If a changed path could be returning the known answer, pinning a configuration, or special-casing the reported fixture, vary one input that the contract says must change the outcome. Exercise the same real path and derive the expected difference from the contract, not the implementation. For example, an override must win when it differs from the default; two equal values don't test precedence. An invariance check alone can still pass with a constant result.
@@ -45,7 +47,7 @@ Every test is three blocks: the preconditions and fixtures, the single action un
 4. **Wire-level fake**: `httptest.Server`, `respx`, `msw`; fake at the wire, not at the SDK.
 5. **Mock**, only when 1-4 are infeasible (clock, randomness, an external SaaS with no sandbox), at the narrowest seam, never a whole service.
 
-If the test fails when the owner's *implementation* changes but its *behavior* did not, it is over-mocked: delete the mock and assert on observable outputs. A mock that returns whatever the assertion then checks is a [mock echo](junk-classes.md). A boundary list (allowlist, flag filter) is tested with the real list imported from production, not a copy.
+Use the observable contract to decide whether a test is over-mocked. If a behavior-preserving change to private calls or ordering breaks the test, assert the outcome rather than the interaction unless that interaction is itself the contract. A mock that returns whatever the assertion then checks is a [mock echo](junk-classes.md). A boundary list (allowlist, flag filter) is tested with the real list imported from production, not a copy.
 
 ### Accurate, efficient, deterministic, isolated
 
@@ -62,7 +64,7 @@ When delegating test-writing, hand the child the behavior the test must distingu
 
 ## After writing: test your test
 
-Before the PR, run `bun run $SKILL_DIR/scripts/typescript/check-test-junk.ts <test files>` for the classes a regex can see (source grep, prose pin, fixed sleep, `.only`/`.skip`, self-comparison, lower bound).
+Run the project's test lint or `bun run "$SKILL_DIR/scripts/typescript/check-test-junk.ts" <test files>`. Its findings are syntactic; use the authoring gate above to decide whether a test actually protects behavior.
 
 For each new or reshaped test, reuse the actual regression as proof if the same test, inputs and assertions failed on the unfixed owner for the intended reason and passed after the fix. Do not recreate that failure with a mutation. A different reproduction, a setup error or a passing run alone does not prove this test. Without that red/green pair:
 

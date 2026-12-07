@@ -1,6 +1,6 @@
 # Junk classes, retention bar, marks
 
-One table for three jobs: writing a test (`programming`), cleaning a branch (`remove-ai-slops`), and auditing a suite. A test that matches a class below is junk unless the retention bar keeps it. The gate reviewer applies the same table; a test that would be deleted in review is a test not to write.
+One table for three jobs: writing a test, cleaning scoped changes, and auditing a suite. A test that matches a class below is junk unless the retention bar keeps it. The gate reviewer applies the same table; a test that would be deleted in review is a test not to write.
 
 ## Marks (one per test declaration; one per row when table rows differ)
 
@@ -24,7 +24,7 @@ One table for three jobs: writing a test (`programming`), cleaning a branch (`re
 | Source grep | reads a source file and greps for a string or import | an identifier-only refactor turns it red for no reason; a behavior mutation it misses |
 | Duplicate contract | the same input/output asserted at two or more layers with no distinct transport or lifecycle risk; an adapter package's copy of a Core package's test | the mutation is caught by both: keep the stronger boundary |
 | Layer replay | a shared helper re-tested through every wrapper that calls it | one helper owner test plus one wiring test per real wrapper |
-| Seam keeper | exists to keep a test-only export, flag, getter, or reset hook alive | `knip` or grep shows no production caller; delete test and seam together |
+| Seam keeper | exists to keep a test-only export, flag, getter, or reset hook alive | LSP references (or `knip` or grep when unavailable) show no production caller; delete test and seam together |
 | Fabricated postcondition | the fixture supplies the receipt, ordering, or stored state the owner should produce; asserts a store nothing writes | mutate the writer: test stays green |
 | Capability restatement | asserts a flag or capability is `true` instead of the delivery it promises | a delivery test owns it, or none exists (then `F`, not `D`) |
 | Input transcript | asserts the argv, flags, URL, or request the code handed to a child, not the state the child resolved | mutate the child's handling of that input: test stays green; the witness drives the real component and asserts resolved state |
@@ -35,7 +35,7 @@ One table for three jobs: writing a test (`programming`), cleaning a branch (`re
 
 Keep a test that independently guards a public API, SDK, RPC or app-server protocol, config schema or default, migration, storage format, security boundary, platform behavior, prompt-byte or shipped-copy equality between real artifacts, generated or cross-language contract, package or install payload, release, or architecture invariant (meta-audits, tracked-artifact audits). Say which one in the test. Also keep:
 
-- **Node-compat suites**: anything that runs shipped code under real Node is a platform contract even when a Bun run covers the same assertions.
+- **Compatibility suites**: keep tests of a supported runtime or consumer contract. Running shipped code under real Node is a platform contract even when a Bun run covers the same assertions.
 - **Issue regressions**: a test naming an issue number stays until another test is shown to fail on that exact regression.
 - **Machine-consumed text**: parsed fields, sentinel tokens, tool names, schema keys, a routing-bearing fragment of a parsed frontmatter `description`.
 - **Baseline-red tests**: a test that fails on the unchanged base is a product bug to fix at its owner, never a deletion.
@@ -44,7 +44,7 @@ Outside that list, a source-inspection test survives only as the cheapest indepe
 
 ## Proof rule for `D` and `C`
 
-Break the production owner (flip a condition, drop a branch, return a constant, skip a write) and run the candidate and its named keeper on the unmodified test tree:
+When the class requires a mutation, break the production owner (flip a condition, drop a branch, return a constant, skip a write) and run the candidate and its named keeper on the unmodified test tree:
 
 | Candidate | Keeper | Verdict |
 |---|---|---|

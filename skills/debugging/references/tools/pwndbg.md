@@ -1,7 +1,6 @@
 # pwndbg — GDB With the Useful Views Always On
 
-Use this specialist only when its capability exists and answers the current hypothesis. Probe its installed executable/version before commands; read [OMP DAP](dap.md) for structured debugging and [setup](../methodology/00-setup.md) for bounds/ownership. Long commands use native async bash. GUI operations require skill://computer-use.
-
+Follow the [shared debugger workflow](../../SKILL.md#load-references-only-when-needed) and [cleanup policy](../methodology/09-cleanup.md).
 
 **https://github.com/pwndbg/pwndbg**
 
@@ -248,9 +247,3 @@ gdb ./target
 - **PIE binaries have randomized base addresses.** Addresses you see in Ghidra are unslid; addresses in pwndbg are slid. The `vmmap` command shows the base, and pwndbg's `piebase` command gives you the offset.
 - **Optimized builds inline functions.** You'll set a breakpoint on `my_function` and it won't hit because the function was inlined. Either disable optimizations or break on callers.
 - **Stack canaries trigger `__stack_chk_fail`.** If you see that in a backtrace, the bug caused a stack-smash; look one frame up.
-
----
-
-## Cleanup
-
-Walk the journal: stop only the owned process/session, detach from attached user targets, revert only owned hooks/settings and remove only exact owned scratch project/script paths. Preserve requested artifacts. Verify actual session/process state and [cleanup receipts](../methodology/09-cleanup.md); no pkill-by-name or wildcard deletion.

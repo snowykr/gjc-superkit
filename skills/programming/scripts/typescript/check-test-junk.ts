@@ -1,30 +1,19 @@
 #!/usr/bin/env bun
 /**
- * Flag test files for the junk classes a regex can see (the rest need a reader):
- *
- *   source-grep    - a value read from a source file (.ts/.js/.py/.rs/.go/...) is grepped
- *                    (toContain / toMatch / includes / `in`); byte equality between two reads is not flagged
- *   prose-pin      - a value read from a prompt/skill/markdown file has its wording pinned
- *                    (toContain / not.toContain / toMatch / toMatchSnapshot / `in`)
- *   fixed-sleep    - setTimeout-as-wait, sleep(N), time.sleep, thread::sleep, time.Sleep
- *   focused        - test.only / it.only / describe.only (a focused test silently skips the suite)
- *   skipped        - .skip / xit / xdescribe / @pytest.mark.skip / #[ignore] / t.Skip
- *   self-compare   - expect(x).toBe(x) / assert x == x / assert_eq!(x, x)
- *   lower-bound    - toBeGreaterThan(N>=1) / toBeGreaterThanOrEqual(N>=2) on a length/size/count
- *                    (removing one item stays green; a plain non-empty check is not flagged)
+ * Detect syntactic test anti-patterns. Runtime behavior and test usefulness still need review.
  *
  * Opt out per line with a trailing comment naming the rule and the reason:
  *   // test-junk-ok: fixed-sleep debounce window is the behavior under test
  *
  * Usage:
- *   bun run scripts/typescript/check-test-junk.ts [--json] <file-or-dir>...
+ *   bun run scripts/typescript/check-test-junk.ts [--json] [--git-files] <file-or-dir>...
  *
  * Exit codes: 0 no findings, 1 findings, 2 input error.
  * Each class is explained in references/testing/junk-classes.md; a finding here is a candidate
  * to prove with references/testing/README.md "test your test", not an automatic deletion.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, extname, join } from "node:path"
 import process from "node:process"
 
@@ -58,7 +47,7 @@ const TEST_FILE_PATTERNS: readonly RegExp[] = [
   /\.rs$/,
 ]
 
-const OPT_OUT = /test-junk-ok:\s*([a-z-]+)/
+const OPT_OUT = /test-junk-ok:[ \t]*([a-z-]+)[ \t]+\S/
 
 function isTestFile(file: string): boolean {
   if (!TEST_FILE_PATTERNS.some((pattern) => pattern.test(file))) return false
@@ -110,21 +99,30 @@ function scanFile(file: string): readonly Finding[] {
   return findings
 }
 
-function scan(paths: readonly string[]): readonly Finding[] {
+function gitFiles(paths: readonly string[]): readonly string[] | undefined {
+  const listing = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths])
+  if (!listing.success) {
+    console.error(listing.stderr.toString().trim() || "error: could not enumerate Git files")
+    return undefined
+  }
+  return [...new Set(listing.stdout.toString().split("\0"))]
+    .filter(path => path !== "" && lstatSync(path, { throwIfNoEntry: false })?.isFile())
+}
+
+function scan(files: Iterable<string>): readonly Finding[] {
   const findings: Finding[] = []
-  for (const root of paths) {
-    for (const file of walk(root)) {
-      if (isTestFile(file)) findings.push(...scanFile(file))
-    }
+  for (const file of files) {
+    if (isTestFile(file)) findings.push(...scanFile(file))
   }
   return findings
 }
 
 function main(argv: readonly string[]): number {
   const json = argv.includes("--json")
-  const paths = argv.filter((arg) => arg !== "--json")
+  const fromGit = argv.includes("--git-files")
+  const paths = argv.filter(arg => arg !== "--json" && arg !== "--git-files")
   if (paths.length === 0) {
-    console.error(`usage: ${basename(import.meta.path)} [--json] <file-or-dir>...`)
+    console.error(`usage: ${basename(import.meta.path)} [--json] [--git-files] <file-or-dir>...`)
     return 2
   }
   for (const path of paths) {
@@ -135,7 +133,9 @@ function main(argv: readonly string[]): number {
       return 2
     }
   }
-  const findings = scan(paths)
+  const files = fromGit ? gitFiles(paths) : paths.flatMap(path => [...walk(path)])
+  if (files === undefined) return 2
+  const findings = scan(files)
   if (json) {
     console.log(JSON.stringify({ findings, rules: RULE_IDS }, null, 2))
   } else {

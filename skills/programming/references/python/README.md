@@ -272,26 +272,7 @@ When writing or reviewing ANY network code, **ALWAYS load `httpx2-optimization.m
 
 After editing Python files, run `uv run "$SKILL_DIR/scripts/python/check-no-excuse-rules.py" <changed Python files>` from the project directory.
 
-| Rule ID | Catches | Opt-out |
-|---|---|---|
-| `cast-any` | `cast(Any, ...)` | None — redesign types |
-| `type-ignore` | `# type: ignore` | None — fix the type |
-| `pyright-ignore` | `# pyright: ignore` | None — fix the type |
-| `bare-except` | `except:` with no class | None — name the exception |
-| `silent-except` | `except X: pass` / `except X: ...` | None — handle or re-raise |
-| `no-asyncio` | `import asyncio` | `# noqa: ANYIO_OK` |
-| `no-pandas` | `import pandas` | `# noqa: PANDAS_OK` |
-| `mutable-dataclass` | `@dataclass` without `frozen=True` | `# noqa: MUTABLE_OK` |
-| `missing-slots` | `@dataclass` without `slots=True` | `# noqa: SLOTS_OK` |
-| `raw-dict-return` | `-> dict` in function return type | `# noqa: DICT_OK` |
-| `missing-assert-never` | `match` block without `assert_never` default | `# noqa: MATCH_OK` |
-| `generic-exception` | `raise ValueError("...")` / `raise TypeError("...")` with bare string | `# noqa: GENERIC_ERR_OK` |
-| `no-object` | `object` used as type annotation (param, return, generic arg) | `# noqa: OBJECT_OK` |
-| `if-elif-on-variant` | `if isinstance()`/`if x == Enum.V` chain that should be `match/case` | `# noqa: IF_VARIANT_OK` |
-| `oversized-module` | File exceeds 250 pure LOC (non-blank, non-comment) | `# noqa: SIZE_OK` |
-| `broad-except` | `except Exception` / `except BaseException` (too broad) | `# noqa: BROAD_EXCEPT_OK` |
-
-Fix every violation before declaring work done. basedpyright + ruff strict config catches the rest.
+Use the diagnostics and [checker's rule and exception list](../../scripts/python/check-no-excuse-rules.py) instead of suppressing a finding by default. Run the project's basedpyright and Ruff gates too.
 
 ## In tests
 

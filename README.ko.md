@@ -26,14 +26,24 @@ omp -e ./gjc-superkit
 
 - `/super 중복 알림을 고치고 재시도 경로를 검증해`는 SUPER의 목표와 자동 이어가기 기능을 사용하되, 워크플로는 자동으로 선택하지 않습니다.
 - `/superstack 재시도하면 왜 알림이 두 번 가? 수정하지 마.`는 조사 방법을 Superkit에 맡깁니다. 파일을 수정하지 않고 원인을 설명합니다. 이어서 `그럼 고치고, 재시도해도 알림이 한 번만 가는지 확인해.`라고 하면 `/superstack`을 다시 입력하지 않아도 수정과 검증을 요청할 수 있습니다.
-- `/superstack 문샷: 기존 기능과 작업 부하를 유지하면서 콜드 스타트를 40초에서 4초로 줄여.`는 [높은 목표를 실제로 추진](skills/superstack/references/moonshot.md)합니다. 결과에 따라 방법을 바꾸고, 목표를 입증하거나 실제 한계에 도달하면 멈춥니다.
+- `/superstack 문샷: 기존 기능과 작업 부하를 유지하면서 콜드 스타트를 40초에서 4초로 줄여.`는 [높은 목표를 실제로 추진](skills/moonshot/SKILL.md)합니다. 결과에 따라 방법을 바꾸고, 목표를 입증하거나 실제 한계에 도달하면 멈춥니다.
 - 여러 작업을 한 번에 맡기려면 Superstack 모드에서 `설정 화면에 옵션을 추가하고 좁은 화면에서도 확인해.`라고 해 보세요. 스킬 이름을 지정하지 않아도 구현과 화면 검증에 필요한 절차를 각각 선택합니다.
+
+`/skill:moonshot <작업>`으로 Superstack 없이 Moonshot Engineering을 실행할 수 있습니다. 자릿수가 달라지는 성능 개선, 동작을 보존하는 대규모 코드 축소, 버그 이력의 속성 테스트 전환, 숨은 불변조건의 증명·반증 중 하나를 명시적으로 요청하면 메인 에이전트가 자동으로 선택할 수도 있습니다. 계획이나 감사 요청이 구현을 허용하지는 않습니다. 어느 경로도 네이티브 목표를 만들지 않으며, `--omo-ulw-workflows-disabled`는 자동 선택만 끕니다.
 
 `/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
 
-한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 소문자 `superstack`을 독립된 단어로 넣으세요. 이 확장 키워드는 OMP의 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
+`refactor`, `skill-authoring`, `trace-forensics`를 포함한 [pstack 계열 스킬](skills/superstack/references/pstack-catalog.md)은 Superstack이 필요합니다. 꺼져 있으면 OMP 명령 목록에 나오지 않고, 직접 호출하거나 스킬을 읽을 수도 없습니다. `/superstack`, SUPER, `moonshot`처럼 독립적인 스킬은 그대로입니다. 이 제한은 OMP에 적용되며 OS 파일 권한을 바꾸지는 않습니다.
+
+한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 매직 키워드 `superstack`을 독립된 단어로 넣으세요. OMP 터미널 입력창에서 강조 표시되며 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
 
 [Superstack](skills/superstack/SKILL.md)은 명령 하나만 추가하며, 하위 명령을 따로 늘리지 않습니다. 외부 봇·예약 작업·터널을 자동으로 설정하지 않으며, 모드를 켠다고 도구 설치·커밋·PR 생성·배포·비용 지출이 허용되는 것도 아닙니다.
+
+### Moonshot Engineering 작업자
+
+[Moonshot 스킬](skills/moonshot/SKILL.md#delegate-a-bounded-slice)은 네 가지 모드 중 하나에서 범위가 명확한 일을 별도 [`moonshot-task` 작업자](agents/moonshot-task.md)에게 맡길 수 있습니다. 예: `moonshot-task에게 최근 6개월간의 내보내기 버그를 원인별로 묶고 실행 가능한 속성을 제안하게 해줘. 제품 코드는 수정하지 마.` 작업자는 해당 모드에 맞는 증거를 반환하고, 메인이 채택 여부와 통합 결과를 검증합니다.
+
+기본값은 OMP의 **SLOW** 역할(`@slow`)입니다. 사용 가능하면 **GPT‑6.2 Astra**를 추천합니다. `/model`의 Roles에서 SLOW에 지정하거나, 한 번만 쓰려면 `--slow`에 사용 중인 제공자의 정확한 모델 선택자를 지정하세요. `moonshot-task`는 별도 슬래시 명령이 아니라 네이티브 `task` 에이전트입니다.
 
 ## 워크플로와 스킬
 
@@ -51,16 +61,20 @@ omp -e ./gjc-superkit
 
 `/stop-continuation`은 계획이나 증거를 삭제하지 않고 현재 세션의 SUPER 자동 이어가기를 멈춥니다. `/resume-continuation`은 이어갈 수 있는 작업을 다시 허용합니다. 실행 중인 작업자를 취소하지는 않습니다. TUI에서는 이 세션의 기본 SUPER 호출이 만든 네이티브 목표도 일시정지하고, 그때 멈춘 목표만 재개할 수 있습니다. OMP가 사용 중이라 목표를 멈추지 못했다는 안내가 나오면 자동 이어가기만 멈춘 상태입니다. 목표까지 멈추려면 현재 턴이 끝난 뒤 `/stop-continuation`을 다시 실행하세요. 다른 목표에는 손대지 않습니다. RPC 클라이언트는 네이티브 목표를 별도의 goal API로 제어합니다.
 
+TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가 백그라운드 작업을 기다리는 경우, SUPER는 그 작업과 독립적인 일을 처리하도록 목표당 한 번 이어갈 수 있습니다. OMP의 요청 단위 승인 API와 `goal.continuationModes`의 `interactive`가 필요하며, `/stop-continuation`과 `--omo-ulw-continuation-disabled`도 따릅니다. 이 API가 없는 OMP에서는 보호되지 않은 턴을 열지 않고 OMP의 작업 결과 전달을 기다립니다. 어느 쪽도 백그라운드 작업을 다시 실행하지 않습니다.
+
 기본 키워드가 있는 명령은 이미 지정한 키워드가 없을 때 이를 추가하며, OMP의 키워드 설정과 도구 조건을 따릅니다. RPC에서는 `prompt`와 적절한 `streamingBehavior`를 사용합니다. 별도 `steer`·`follow_up` 요청은 키워드 처리를 건너뜁니다. `/skill:`로 직접 호출할 때는 설치된 스킬 ID를 사용합니다. 키워드를 사용하는 워크플로는 직접 호출이나 초기 CLI 텍스트가 입력 훅을 거치지 않을 때 키워드를 명시해야 합니다.
 
 그 밖의 진입점:
 
-- **코드·리뷰:** `/debugging`, `/programming`, `/review-work`, `/ast-grep`, `/lsp-setup`, `/refactor`
+- **코드·리뷰:** `/debugging`, `/programming`, `/review-work`, `/refactor`. 구조 검색과 언어 서버 작업에는 기본 `ast_grep`, `ast_edit`, `lsp` 도구를 사용합니다.
 - **UI·평가:** `/frontend`, `/visual-qa`, `/visualize`, `/data-scientist`, `/eval-integrity`
-- **브라우저·데스크톱:** `/web-browser`, `/ultimate-browsing`, `/computer-use`는 OMP의 native Eval API와 권한을 사용합니다. 기존 `/browser`·`/computer` 제어 명령은 유지합니다.
-- **세션·메모리:** `/coding-agent-sessions`, `/init-deep`, `/reflection`, `/memory-advisor`
+- **브라우저·데스크톱:** `/web-browser`는 OMP의 네이티브 브라우저 Eval API를 사용합니다. 데스크톱 작업에는 OMP의 `computer` 프렐류드(`help://eval/computer`)를 사용합니다. 기본 `/browser`·`/computer` 제어 명령은 그대로입니다. 접근이 막힌 출처, 아카이브, 플랫폼 콘텐츠는 [출처 검증 참고자료](skills/browser/references/source-evidence.md)를 확인하세요.
+- **저장소 지침:** 루트 `AGENTS.md`는 OMP 기본 `/init`으로 생성합니다. 기존 지침을 갱신할 때는 먼저 읽고 사용자가 작성한 규칙을 보존합니다. 하위 `AGENTS.md`는 별도 규칙이 필요한 곳에만 두고 상위 지침을 반복하지 않습니다. 문서에 적은 명령과 경로는 실제로 확인합니다.
+- **세션·메모리:** `/reflection`
+- **pstack 작업 스킬:** 기존 `/superstack`이 [pstack 작업 스킬과 판단 원칙](skills/superstack/references/pstack-catalog.md) 중 필요한 것만 연결합니다. 별도 pstack 모드는 없습니다.
 
-상세 지침은 [skills/](skills/)에서 확인합니다. 여러 제품의 세션 탐색에는 Python 3.11+가 필요하며, OMP 세션 기록과 요약은 네이티브 Eval `archive`로 확인합니다.
+시작 프롬프트에는 번들 스킬을 표시하지 않습니다. 사용 가능한 스킬은 기존 명령 또는 `/skill:<id>`로 호출하거나 `skill://<id>`로 읽을 수 있습니다. [pstack 파생 목록](skills/superstack/references/pstack-catalog.md)의 스킬은 먼저 `/superstack`을 켜야 합니다. 별도로 설치한 스킬의 노출 설정은 바꾸지 않습니다. 상세 지침은 [skills/](skills/)에 있습니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
 ## 프롬프트와 코드모드
 
@@ -76,9 +90,11 @@ Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단�
 
 **코드모드는 모델의 호출 방식을 유도하는 지침이며 샌드박스나 실행 보안 경계가 아닙니다.**
 
-구현 위치: [모델 보정](presets.ts), [코드모드](code-mode.ts), [세션 통합](index.ts), [native 지침](host-guidance.ts).
+저장소 구조: [확장 진입점](index.ts), [요청 처리 및 모델 지침](src/request/), [SUPER 워크플로](src/workflows/), [독립 Google AI Ultra 확장](google-ai-ultra/). OMP 리소스는 `prompts/`, `skills/`, `agents/`에 있고, `upstream/`은 고정된 프런트엔드 원본과 생성 도구를 담습니다. Bun 테스트는 [`tests/unit/`](tests/unit/)에, 실제 OMP 검증은 `tests/*-host-check.ts`에 있습니다.
 
 ## 업데이트와 테스트
+
+OMP의 메인 대화형 TUI가 시작되면 Superkit은 백그라운드에서 [GitHub Releases](https://github.com/snowykr/gjc-superkit/releases)를 확인합니다. 최신 안정 릴리스가 설치된 Superkit 버전보다 새로우면 해당 릴리스 링크를 표시합니다. 확인 결과는 UTC 날짜별로 캐시합니다. Git을 실행하거나, 사용자에게 묻거나, 설치 또는 자동 업데이트를 하지 않습니다. OMP를 `--offline`으로 시작하거나 `startup.checkUpdate`를 `false`로 설정하면 확인과 알림이 모두 꺼집니다.
 
 저장소를 갱신한 뒤 고정된 서브모듈에서 frontend 참조를 다시 생성합니다.
 
@@ -89,15 +105,20 @@ bun upstream/materialize-frontend-refs.mjs
 
 GitHub 소스 압축 파일에는 서브모듈과 생성 참조가 없습니다. Git 없이 배포할 때는 생성이 완료된 `skills/` 트리 전체를 복사합니다. 초기화와 upstream 갱신에는 네트워크가 필요하며, 참조 생성은 로컬에서 수행합니다.
 
-[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
+[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](src/request/presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 
-호스트 검증은 설치된 OMP를 격리된 상태와 로컬 응답기로 실행합니다. 통합·전송 경로를 확인하며, 외부 모델의 지침 준수까지 검증하지는 않습니다.
+`test:host`는 매번 최신 정식 OMP를 찾아 공식 바이너리의 SHA-256을 검증한 뒤, 격리된 상태와 로컬 응답기로 실행합니다. 설치된 OMP는 바꾸지 않습니다. 하나만 확인하려면 `bun run test:host tests/super-host-check.ts --superstack-only`를 사용하세요. macOS의 `bun run test:host:release`도 같은 방식으로 최신 OMP를 선택하고 OMP 프로세스의 네트워크를 차단한 채 업데이트 알림을 검사합니다. 이 테스트는 통합·전송 경로를 확인하며, 외부 모델의 지침 준수까지 검증하지는 않습니다.
+
+요청 단위 승인도 검증하려면 별도의 OMP `v19.4.5` 체크아웃(`0c829830874b67f7e2a7759126e42890ca4d44c3`)에 [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch)를 적용하세요. 그곳에서 `bun install --frozen-lockfile`을 실행하고 같은 버전의 네이티브 애드온을 사용하세요(`bun run build:native`로 소스 빌드 가능). `bun /절대/경로/omp/packages/coding-agent/src/cli.ts "$@"`를 호출하는 실행 스크립트를 지정하면 설치된 OMP를 바꾸지 않아도 됩니다. 승인은 TUI 컨텍스트와 OMP의 모델 호출 전 훅 뒤에서 검사하며, 이후에 실행되는 공급자별 요청 훅까지 취소하는 기능은 아닙니다.
+
+```bash
+OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+```
 
 ## 출처
 

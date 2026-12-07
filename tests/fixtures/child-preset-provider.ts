@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { taskWorkerSelection } from "../../host";
+import { taskWorkerSelection } from "../../src/request/host";
 import installPreset from "../../index";
 
 export const provider = "omo-child-preset-probe";
@@ -26,7 +26,8 @@ export function assertParentRouting(request: Payload): void {
   const delegationPolicy = /(?:^|\n)# Delegation\n[\s\S]*?(?=\n(?:# |[§⁂] )|$)/.exec(system)?.[0];
   assert(delegationPolicy?.includes(taskWorkerSelection), "worker selection must reach the parent in the system delegation policy, not only in tool help");
   const taskDescription = request.tools?.find(tool => tool.function.name === "task")?.function.description;
-  assert(taskDescription?.includes(taskWorkerSelection), "task help must carry the same worker selection as the system policy");
+  assert(taskDescription && !taskDescription.includes(taskWorkerSelection), "task help must not repeat the worker selection already delivered in the system policy");
+  assert(taskDescription.includes("Supply the scope and trust boundaries."), "task help must retain specialist-specific briefing guidance");
 }
 
 export interface Observation {
@@ -53,7 +54,7 @@ interface FixtureApi {
 
 // One factory brackets the real extension in registration order, in every native session.
 // No production role, tool, or prompt is overridden by the fixture.
-export default function childPresetFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): void {
+export default async function childPresetFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): Promise<void> {
   const base = process.env.OMO_CHILD_PRESET_BASE_URL;
   if (!base || new URL(base).hostname !== "127.0.0.1") throw new Error("Child probe requires its loopback provider");
   api.registerProvider(provider, {
@@ -79,6 +80,6 @@ export default function childPresetFixture(api: Parameters<typeof installPreset>
     if (!response.ok) throw new Error(`Probe observer failed: ${response.status}`);
   };
   api.on("before_agent_start", observe("before"));
-  installPreset(api);
+  await installPreset(api);
   api.on("before_agent_start", observe("after"));
 }

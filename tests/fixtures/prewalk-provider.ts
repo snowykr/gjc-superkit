@@ -46,7 +46,7 @@ export default async function prewalkFixture(api: Parameters<typeof installPrese
     enabled.clearOverride(scope);
     auto.clearOverride(scope);
   });
-  installPreset(api);
+  await installPreset(api);
   api.on("before_agent_start", async (event: { prompt: string }, ctx: { cwd: string }) => {
     const scope = findScopedSettings(ctx.cwd);
     if (!scope) throw new Error("Missing probe session scope");

@@ -19,7 +19,7 @@ Map each applicable item to the cases needed for the actual change and affected 
 
 ## Drive and capture the real path
 
-Use observed browser controls through `skill://browser` and `skill://visual-qa/references/browser-setup.md`, native controls via `skill://computer-use`, or the actual terminal and PTY. For a device or emulator not surfaced through a host window, use the project's authorized device UI tooling on the actual device or emulator. Start from the entry point a person uses. A typed URL in place of a click, forced click, scripted DOM event, injected app state, or direct API call is not evidence that the skipped path works. A cold deep link is valid when that entry point is itself under test. Keep diagnostic bypasses separate.
+Use observed browser controls through [browser setup](browser-setup.md#native-eval-browser-prerequisite), native controls through the [native capture route](browser-setup.md#native-or-unsupported-browser), or the actual terminal and PTY. For a device or emulator not surfaced through a host window, use the project's authorized device UI tooling on the actual device or emulator. Start from the entry point a person uses. A typed URL in place of a click, forced click, scripted DOM event, injected app state, or direct API call is not evidence that the skipped path works. A cold deep link is valid when that entry point is itself under test. Keep diagnostic bypasses separate.
 
 For each case record the client and revision (installed package or dev build), backend/data (real, seeded, or mocked), test boundary if any, steps, and evidence paths:
 

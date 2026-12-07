@@ -1,6 +1,7 @@
 ---
 name: super-graph
 description: "Persists a phase's dependency graph, file handoffs and recovery ledger. Activate explicitly for super-graph or a requested task DAG."
+disable-model-invocation: true
 argument-hint: "<task>"
 metadata:
   short-description: Dependency-graph state for child agents
@@ -41,7 +42,7 @@ Before launching or steering work that depends on a material scope decision, new
 
 Reject duplicate ids, missing dependencies, cycles, parallel write conflicts and missing evidence/verification coverage before dispatch. Put known needed stages in the phase graph and add genuinely new stages when findings justify them. Unknown downstream data alone is not a reason to create another run.
 
-For web-facing nodes, make the source-reading or rendered-page capability part of the brief and acceptance evidence. Read [browser](../browser/SKILL.md#delegated-page-work) when interaction/rendered/account state is required and [ultimate-browsing](../ultimate-browsing/SKILL.md) for blocked/incomplete source reading. These conditional contracts apply to direct skill invocation and standalone mass runs as well; no shared SUPER policy or inherited child skill is assumed.
+For web-facing nodes, make the source-reading or rendered-page capability part of the brief and acceptance evidence. Read [browser](../browser/SKILL.md#delegated-page-work) when interaction, rendering or account state is required and [source evidence](../browser/references/source-evidence.md) for blocked, incomplete, historical or platform-specific sources. These conditional contracts apply to direct skill invocation and standalone mass runs as well; no shared SUPER policy or inherited child skill is assumed.
 
 `dependsOn` orders work only. Producer assignments name exact absolute output files; consumers name those same files and fail on missing handoffs. A completed dependency neither transports context nor proves its artifact exists. A node becomes ready only when all dependencies are verified complete and it has no unsettled attempt. Edges represent consumed outputs or real write ordering; unrelated branches can advance independently.
 

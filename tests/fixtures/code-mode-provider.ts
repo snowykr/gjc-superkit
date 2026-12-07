@@ -53,7 +53,7 @@ interface FixtureApi {
 }
 
 // Observe the full package; do not replace tools, prompts, execution or activation.
-export default function codeModeFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): void {
+export default async function codeModeFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): Promise<void> {
   const base = process.env.OMP_CODE_MODE_PROBE_BASE;
   if (!base) throw new Error("Code-mode probe requires its loopback provider");
   const url = new URL(base);
@@ -104,6 +104,6 @@ export default function codeModeFixture(api: Parameters<typeof installPreset>[0]
     });
   }
   registerObservers("before");
-  installPreset(api);
+  await installPreset(api);
   registerObservers("after");
 }

@@ -48,7 +48,7 @@ node "$SKILL_DIR/scripts/report-tools.mjs" format-extract "https://example.com/r
 
 The extractor also writes `<out>.extract.json`. PDF extraction is unsupported; use the source HTML/Markdown or record the limitation. Its fixed sections are `Extracted from`, `Tokens`, `Typography`, `Layout`, `Structure`, `Figures`, `Citations`, `Open questions`. Resolve `TODO: ask` using the request/reference or explicitly recorded defaults. A clean analyst default uses one accent over neutrals, legible sans fonts including the report's language, readable margins and numbered sources with access dates. Korean HTML text uses `word-break: keep-all; overflow-wrap: anywhere`.
 
-`--from-url` performs a static fetch. If the reference requires JavaScript or interaction, read [browser](../../browser/SKILL.md), render it through the authorized native route, save `await sourceTab.evaluate(() => document.documentElement.outerHTML)` through the host's file tools, and pass that file to `format-extract`. This retains the document head and inline styles; `tab.html()` defaults to the body. External stylesheets are not followed by the extractor, so missing computed tokens remain a separate browser observation. For blocked/incomplete references use [ultimate-browsing](../../ultimate-browsing/SKILL.md), retaining provenance and any incomplete coverage. A login/challenge shell must not become the design spec.
+`--from-url` performs a static fetch. If the reference requires JavaScript or interaction, read [browser](../../browser/SKILL.md), render it through the authorized native route, save `await sourceTab.evaluate(() => document.documentElement.outerHTML)` through the host's file tools, and pass that file to `format-extract`. This retains the document head and inline styles; `tab.html()` defaults to the body. External stylesheets are not followed by the extractor, so missing computed tokens remain a separate browser observation. For blocked or incomplete references use [source evidence](../../browser/references/source-evidence.md), retaining provenance and any incomplete coverage. A login/challenge shell must not become the design spec.
 
 Machine readers recognize CSS custom-property colors under `Tokens`/`Palette`/`Colors` (including fenced declarations) and `Lineage: inline|section` under `Citations`:
 
@@ -74,7 +74,9 @@ node "$SKILL_DIR/scripts/report-tools.mjs" outcome gate layout not_run --session
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome render "$SESSION_DIR/renders/page-01.png" --page 1 --session-dir "$SESSION_DIR"
 ```
 
-Choose `--visual-requirement auto|required|not_applicable|blocked_capability` from the report's material claims and actual capability, not to hide missing evidence. `auto` uses markup/prose heuristics and can over-classify lists or numbers; an explicit justified value is supported. Text-only delivery is valid. Gates inspect keep-all, palette, punctuation, headings, number lineage, citations, closing/sources sections, assets and figure semantics; [report-gates.md](report-gates.md) defines their codes.
+Choose `--visual-requirement auto|required|not_applicable|blocked_capability` from the report's material claims and actual capability, not to hide missing evidence. `auto` uses markup/prose heuristics and can over-classify lists or numbers; an explicit justified value is supported. Text-only delivery is valid.
+
+Read the checker's JSON `defects` and `counts` for codes, severities and corrective hints. Exit 0 means no blockers, not no defects; read major and minor findings too. Exhausted repair cannot waive integrity defects, and a gate label cannot waive an [edition fidelity](#edition-fidelity) failure. Use recognized source markers such as `[S1]` and `[Source 1]` consistently across the synthesis, report and source ledger. Static `Lineage: inline|section` advisories do not replace edition bindings.
 
 `layout-probe --json` prints a `.source` expression. Evaluate that expression in the actual rendered page and save its returned object as `boxes.json`; a screenshot, PDF or HTML snapshot is not probe JSON. Without that object the CLI reports layout `not_run`. Inspect actual pages for facts a box probe cannot establish: missing/illegible figures, broken pagination, clipped text and wrong source/render correspondence. [Reference compare](report-visualization.md#reference-compare--requested-visual-reproductions-only) applies only to requested reproductions.
 
@@ -174,12 +176,7 @@ The byte/render counts above are examples: supply measured counts. `repair` requ
 
 ## 6. Outcome schema and closing briefing
 
-Do not hand-invent a replacement schema. `outcome.json` has `schemaVersion: 1`, `sessionDir`, ISO `startedAt`, nullable `finishedAt` and `elapsedMinutes`, `lane`, nullable `interview`, `deliverables`, `renders`, `gates`, `residualDefects`, nullable `repair` and `sources`.
-
-- Formats: `pdf`, `docx`, `html`, `md`, `latex`, `slides`, `post`. Each row has `format`, `status`, `promised`, ISO `updatedAt`; optional `path`, `reason`, non-negative integer `bytes` and `pages`.
-- Statuses: `pending`, `delivered`, `blocked_capability`, `skipped`, `failed`. Resolve every promise. `delivered` requires a real non-empty file; all other terminal statuses require a reason. Save a chat/post answer to a file for its manifest path. An extra format added by `set` has `promised: false`.
-- `renders` entries are `{path, page}` with integer page >= 1. The render command records the path; it does not capture or inspect pixels.
-- `gates` has all four gate keys and their actual status. `residualDefects` entries have a known `code` and `message` (additional location/detail fields can remain). `repair` and `sources` are populated by their commands.
+Use the `outcome` commands and the resulting `outcome.json` as the schema authority. Resolve every promise with a real non-empty delivered file or a reason for the other terminal status. Save a chat/post answer to a file for its manifest path. An extra format added by `set` does not become a promise. `outcome render` records an existing capture; it does not capture or inspect pixels. Record only actual gate results and preserve residual defect codes and messages from the checker.
 
 ```bash
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome set pdf delivered --path "$SESSION_DIR/report.pdf" --pages 12 --session-dir "$SESSION_DIR"

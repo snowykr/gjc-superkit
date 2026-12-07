@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"strings"
+	"unicode"
 )
 
 func inspect(path string) (string, error) {
@@ -30,6 +31,7 @@ func inspect(path string) (string, error) {
 	lexer.Init(file, src, scanErrors.Add, scanner.ScanComments)
 	pureLOC, lastLine := 0, 0
 	sizeOK := false
+	var lineComments strings.Builder
 	for {
 		pos, tok, text := lexer.Scan()
 		if tok == token.EOF {
@@ -38,6 +40,11 @@ func inspect(path string) (string, error) {
 		if tok == token.COMMENT {
 			if reason, ok := strings.CutPrefix(text, "// allow: SIZE_OK —"); ok && strings.TrimSpace(reason) != "" {
 				sizeOK = true
+			}
+			if body, ok := strings.CutPrefix(text, "//"); ok {
+				reason, marked := strings.CutPrefix(strings.TrimLeftFunc(body, unicode.IsSpace), "no-excuse-ok:")
+				physical := file.PositionFor(pos, false)
+				fmt.Fprintf(&lineComments, " %d:%d:%t", physical.Line, physical.Column-1, marked && strings.TrimSpace(reason) != "")
 			}
 			continue
 		}
@@ -61,7 +68,7 @@ func inspect(path string) (string, error) {
 	if err := scanErrors.Err(); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%t %d %t", header.Name.Name == "main", pureLOC, sizeOK), nil
+	return fmt.Sprintf("%t %d %t%s", header.Name.Name == "main", pureLOC, sizeOK, lineComments.String()), nil
 }
 
 func main() {

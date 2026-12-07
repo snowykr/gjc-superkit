@@ -29,14 +29,8 @@ COUNT/SUM may return BigInt; convert precisely to String or range-checked Number
 
 ## One-shots and isolation
 
-Use `sh()` for short shell commands only when the live eval documentation exposes
-it. It waits for completion without auto-backgrounding and has persistent shell
-state separate from the bash tool, so variables and functions do not transfer
-between them. Keep long jobs and watches in native async bash. Sequence bash calls
-that depend on shell state: an overlapping call reported as a copy sees the last
-completed command-boundary state, and its changes do not persist in the original
-shell.
-
-An existing environment can run `python3 "$SKILL_DIR/scripts/quick-query.py" data.csv "SELECT ... FROM data"` after confirming all its imports. Batch related queries per process. A uv environment is optional isolation, not assumed installed: use `uv run --offline --no-sync` only with a prepared project environment, or run its interpreter directly. If a required package is absent, finish independent inspection and report the exact prerequisite; any install is an explicit setup decision, not an analysis side effect.
-
-For heavy/remote inputs read [placement](placement.md); put memory-hungry work in native async bash. Collect results under the [native wait contract](../../super-loop/references/omp-contract.md#waiting-for-native-results). Retain the query, file/input digest, grain, filters, null/duplicate handling, row counts and timing with output.
+Use native Bash for memory-heavy or crash-prone one-shots, following the live Bash and Eval tool
+descriptions for scheduling. Batch related queries per process. Use the [bundled CLI fallback](../SKILL.md#cli-fallback)
+only with its prerequisites. A prepared uv environment can run offline without syncing; otherwise
+use its existing interpreter. If a package is absent, finish independent inspection and name the
+prerequisite. Installing it is a separate setup decision.
