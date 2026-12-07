@@ -90,13 +90,17 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 
 **Code mode is model-facing guidance, not a sandbox or an execution security boundary.**
 
-Repository layout: [extension entry](index.ts), [request and model guidance](src/request/), [SUPER workflows](src/workflows/), and the [standalone Google AI Ultra extension](google-ai-ultra/). OMP resources live in `prompts/`, `skills/`, and `agents/`; `upstream/` holds pinned frontend sources and their materializer. Bun tests live in [`tests/unit/`](tests/unit/); `tests/*-host-check.ts` exercise OMP itself.
+Repository layout: [extension entry](index.ts), [request and model guidance](src/request/), and [SUPER workflows](src/workflows/). OMP resources live in `prompts/`, `skills/`, and `agents/`; `upstream/` holds pinned frontend sources and their materializer. Bun tests live in [`tests/unit/`](tests/unit/); `tests/*-host-check.ts` exercise OMP itself.
 
 ## GJC 0.22.3 native extension
 
 Separate from the OMP workflows above, [`gjc/`](gjc/) automatically selects the adapted Astra/Sol source prompt on each ordinary GJC turn. Install once through GJC's supported user-global extension discovery, then use `gjc` normally. There is no separate launcher, no second GJC installation, and no special prompt flag. Host/project/custom rules and actual coding tools are preserved. The model guidance is appended, not a claim to replace GJC's mandatory prompt. See the [GJC AI guide](gjc/AI-GUIDE.md) for reviewed installation, removal, provenance, exact adaptations and verification limits.
 
-This fork merges the complete upstream history through [`710f1d6726d1199f727734cc3db67fff3d6b06e0`](https://github.com/dbc-hbin/omp-superkit/commit/710f1d6726d1199f727734cc3db67fff3d6b06e0) (upstream v0.3.3 plus stock-host tests). It retains the updated model routing, compacted skill catalog, OMP provider and guarded continuation changes. Native GJC still loads only `gjc/index.ts`: OMP's startup release checker, Google AI Ultra login/provider, SUPER permissions and skill activation are not installed or activated in GJC. Astra/Sol's complete source body is unchanged at this pin; its relocated type-source dependency, attribution, package closure and native CI are updated together. No installed host is modified by synchronization.
+This fork merges the complete upstream history through [`710f1d6726d1199f727734cc3db67fff3d6b06e0`](https://github.com/dbc-hbin/omp-superkit/commit/710f1d6726d1199f727734cc3db67fff3d6b06e0) (upstream v0.3.3 plus stock-host tests). It retains the updated model routing, compacted skill catalog and guarded continuation changes. Native GJC still loads only `gjc/index.ts`: OMP's startup release checker, SUPER permissions and skill activation are not installed or activated in GJC. Astra/Sol's complete source body is unchanged at this pin; its relocated type-source dependency, attribution, package closure and native CI are updated together. No installed host is modified by synchronization.
+
+## Google AI Ultra exclusion
+
+This fork does not ship the OMP Google AI Ultra runtime provider or its standalone extension. Upstream's source identifies that OAuth integration as approved by Google for pi only; separate authorization for gjc-superkit has not been established. This is an unresolved authorization question, not a finding that the integration is banned, rejected by Google, or compromised. The complete upstream history remains in the fork's Git history, other OMP features are unchanged, and native GJC behavior is unchanged: GJC still loads only `gjc/index.ts`.
 
 ## Updates and tests
 

@@ -88,7 +88,11 @@ omp -e ./gjc-superkit
 
 **代码模式是面向模型的调用指引，不是沙箱，也不是执行安全边界。**
 
-仓库结构：[扩展入口](index.ts)、[请求处理与模型指引](src/request/)、[SUPER 工作流](src/workflows/)和[独立 Google AI Ultra 扩展](google-ai-ultra/)。OMP 资源位于 `prompts/`、`skills/` 和 `agents/`；`upstream/` 存放固定版本的前端源码和参考文件生成工具。Bun 测试位于 [`tests/unit/`](tests/unit/)，`tests/*-host-check.ts` 用于直接验证 OMP。
+仓库结构：[扩展入口](index.ts)、[请求处理与模型指引](src/request/)和[SUPER 工作流](src/workflows/)。OMP 资源位于 `prompts/`、`skills/` 和 `agents/`；`upstream/` 存放固定版本的前端源码和参考文件生成工具。Bun 测试位于 [`tests/unit/`](tests/unit/)，`tests/*-host-check.ts` 用于直接验证 OMP。
+
+## 不包含 Google AI Ultra
+
+本分支不包含 OMP Google AI Ultra 运行时 provider 及其独立扩展。上游源码注明该 OAuth 集成仅获 Google 对 pi 的批准；gjc-superkit 的单独授权尚未确认。这是尚未解决的授权问题，并不表示该集成已被禁止、被 Google 拒绝或已遭到入侵。完整上游历史（截至 [`710f1d6`](https://github.com/dbc-hbin/omp-superkit/commit/710f1d6726d1199f727734cc3db67fff3d6b06e0)）保留在本分支的 Git 历史中，其他 OMP 功能和原生 GJC 行为均不变；原生 GJC 仍只加载 `gjc/index.ts`。
 
 ## 更新与测试
 

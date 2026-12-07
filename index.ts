@@ -42,7 +42,6 @@ import { admittedShippedSkill, registerSuper, superDirective } from "./src/workf
 import type { SuperApi, SuperContext } from "./src/workflows/super";
 import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
 import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
-import type registerGoogleAiUltra from "./google-ai-ultra/index";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };
@@ -58,8 +57,7 @@ interface ModelPromptApi {
   on(event: "assistant_message", handler: (event: { message: CodexCompletion }, ctx: PromptContext) => void): void;
 }
 
-type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi &
-  Parameters<typeof registerGoogleAiUltra>[0];
+type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi;
 
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
   const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
@@ -71,11 +69,6 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
 
 export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   pi.setLabel("gjc-superkit");
-  if (pi.registerProvider) {
-    // OMP supplies host-only pi-ai modules; offline package imports do not.
-    const { default: registerGoogleAiUltra } = await import("./google-ai-ultra/index");
-    registerGoogleAiUltra(pi);
-  }
   registerSuper(pi, registerSuperstackKeyword(pi));
   registerUpdateCheck(pi);
   let originalBehavior: string | undefined;

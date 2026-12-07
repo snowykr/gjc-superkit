@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["index.ts", "src/**/*.ts", "google-ai-ultra/*.ts", "tests/unit/*.test.ts", "gjc/**/*.ts"]
+  "include": ["index.ts", "src/**/*.ts", "tests/unit/*.test.ts", "gjc/**/*.ts"]
 }

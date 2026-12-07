@@ -90,7 +90,11 @@ Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단�
 
 **코드모드는 모델의 호출 방식을 유도하는 지침이며 샌드박스나 실행 보안 경계가 아닙니다.**
 
-저장소 구조: [확장 진입점](index.ts), [요청 처리 및 모델 지침](src/request/), [SUPER 워크플로](src/workflows/), [독립 Google AI Ultra 확장](google-ai-ultra/). OMP 리소스는 `prompts/`, `skills/`, `agents/`에 있고, `upstream/`은 고정된 프런트엔드 원본과 생성 도구를 담습니다. Bun 테스트는 [`tests/unit/`](tests/unit/)에, 실제 OMP 검증은 `tests/*-host-check.ts`에 있습니다.
+저장소 구조: [확장 진입점](index.ts), [요청 처리 및 모델 지침](src/request/), [SUPER 워크플로](src/workflows/). OMP 리소스는 `prompts/`, `skills/`, `agents/`에 있고, `upstream/`은 고정된 프런트엔드 원본과 생성 도구를 담습니다. Bun 테스트는 [`tests/unit/`](tests/unit/)에, 실제 OMP 검증은 `tests/*-host-check.ts`에 있습니다.
+
+## Google AI Ultra 미포함
+
+이 포크는 OMP Google AI Ultra 런타임 제공자와 그 독립 확장을 포함하지 않습니다. upstream 소스는 해당 OAuth 통합이 Google의 승인을 pi에 한정한다고 명시하며, gjc-superkit에 대한 별도 승인은 확인되지 않았습니다. 이는 미해결 승인 문제이며, 통합이 금지되었거나 Google이 거부했거나 손상되었다는 의미가 아닙니다. 전체 upstream 이력은 [`710f1d6`](https://github.com/dbc-hbin/omp-superkit/commit/710f1d6726d1199f727734cc3db67fff3d6b06e0)까지 이 포크의 Git 이력에 그대로 보존되며, 다른 OMP 기능과 네이티브 GJC 동작은 바뀌지 않습니다. 네이티브 GJC는 계속 `gjc/index.ts`만 로드합니다.
 
 ## 업데이트와 테스트
 

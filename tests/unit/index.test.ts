@@ -25,17 +25,64 @@ async function runStartHooks(
   return blocks;
 }
 
-test("the main extension registers Google AI Ultra for the native /login list", async () => {
-  const registered: { id: string; name: string }[] = [];
+type ProbeCommand = { readonly description: string; readonly handler: (args: string, ctx: SuperContext) => Promise<void> };
+
+function createProbeHost() {
   const labels: string[] = [];
-  await ompSuper({
-    setLabel: label => { labels.push(label); }, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {}, on: () => {},
-    registerProvider: (id: string, config: { oauth: { name: string } }) => { registered.push({ id, name: config.oauth.name }); },
-  });
-  expect(labels).toEqual(["gjc-superkit"]);
-  expect(registered).toEqual([{ id: "google-ai-ultra", name: "Google AI Ultra (pi)" }]);
+  const commands = new Map<string, ProbeCommand>();
+  const handlers = new Map<string, Handler[]>();
+  const sent: string[] = [];
+  const host = {
+    setLabel: (label: string) => { labels.push(label); },
+    getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
+    registerCommand: (name: string, command: ProbeCommand) => { commands.set(name, command); },
+    sendUserMessage: (content: string) => { sent.push(content); },
+    registerFlag: () => {}, getFlag: () => false, appendEntry: () => {},
+    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
+  };
+  return { host, labels, commands, handlers, sent };
+}
+
+async function expectCoreBehavior(probe: ReturnType<typeof createProbeHost>): Promise<void> {
+  expect(probe.labels).toEqual(["gjc-superkit"]);
+  const command = probe.commands.get("super");
+  if (!command) throw new Error("Expected the SUPER command");
+  expect(command.description).toBe("Enable SUPER mode");
+  expect(probe.handlers.has("input")).toBe(true);
+  expect(probe.handlers.has("before_provider_request")).toBe(true);
+  const ctx: SuperContext & { mode: "rpc"; model: { id: string; api: string } } = {
+    cwd: ".", mode: "rpc", agent: { kind: "main" },
+    sessionManager: { getSessionId: () => "provider-removal", getBranch: () => [] },
+    ui: { notify: () => {} }, model: { id: "gpt-6.1-sol", api: "openai-completions" },
+  };
+  const base = readFileSync(new URL("../fixtures/omp-system-prompt.md", import.meta.url), "utf8");
+  const normal = await runStartHooks(probe.handlers, { prompt: "implement the task", systemPrompt: [base] }, ctx);
+  const profile = renderPreset({ id: "gpt-6.1-sol" }, { surface: "app", toolNames: [] });
+  if (!profile) throw new Error("Expected the target model preset");
+  expect(normal[0]).toContain("<omp-model-preset>");
+  expect(normal.join("\n")).toContain(profile.prompt);
+  const superBlocks = await runStartHooks(probe.handlers, { prompt: "super inspect the task", systemPrompt: [base] }, ctx);
+  expect(superBlocks.join("\n")).toContain(superDirective);
+  await command.handler("inspect the task", ctx);
+  expect(probe.sent).toEqual(["super inspect the task"]);
+}
+
+test("the main extension ignores a host registerProvider instead of registering Google AI Ultra", async () => {
+  const probe = createProbeHost();
+  const registered: string[] = [];
+  const hostWithProvider = {
+    ...probe.host,
+    registerProvider: (id: string, _config?: unknown) => { registered.push(id); },
+  };
+  await ompSuper(hostWithProvider);
+  await expectCoreBehavior(probe);
+  expect(registered).toEqual([]);
+});
+
+test("the main extension keeps labels, target guidance and SUPER behavior without registerProvider", async () => {
+  const probe = createProbeHost();
+  await ompSuper(probe.host);
+  await expectCoreBehavior(probe);
 });
 
 test("built-in Kiro only guides callable Eval and leaves the transcript and tool declarations intact", async () => {
