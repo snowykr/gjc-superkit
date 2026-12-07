@@ -104,7 +104,7 @@ This fork does not ship the OMP Google AI Ultra runtime provider or its standalo
 
 ## Updates and tests
 
-Development checks require Bun 1.4.4 or newer (matching upstream CI), Node 24 and Go. Bun 1.4.0 misclassifies a read-only multi-statement SQLite initialization error in the pinned OMP auth-storage dependency; use the supported runtime rather than changing a credential schema or weakening OAuth tests. This is a test/development requirement, not a change to the supported GJC 0.22.3 release.
+Development checks require Bun 1.4.4 or newer (matching upstream CI), Node 24 and Go. This is a test/development requirement, not a change to the supported GJC 0.22.3 release.
 
 When the main interactive OMP TUI starts, Superkit checks this fork's [GitHub Releases](https://github.com/snowykr/gjc-superkit/releases) in the background. It compares the latest stable release with the installed Superkit version and shows a link if the release is newer. The check is cached for the UTC day. It doesn't run Git, prompt you, install anything, or update itself. Start OMP with `--offline` or set `startup.checkUpdate` to `false` to disable both the check and the notice. This check never runs through the native GJC entry point; an absent fork release produces no notice.
 
