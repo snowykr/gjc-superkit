@@ -2,7 +2,7 @@
 
 [English](README.md) | 한국어 | [简体中文](README.zh-CN.md)
 
-[GJC 0.22.3 native Astra/Sol extension: installation, scope and verification](gjc/AI-GUIDE.md). The OMP instructions below remain separate.
+[GJC native Astra/Sol extension: installation, scope and verification](gjc/AI-GUIDE.md). The OMP instructions below remain separate.
 
 [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi)용 모델 프롬프트·코드모드·SUPER 워크플로 확장입니다. 도구·권한·실행은 OMP가 관리하고, 확장은 모델별 작업 방식과 계획·리서치·전문 스킬을 제공합니다.
 

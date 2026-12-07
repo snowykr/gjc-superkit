@@ -1,8 +1,8 @@
-# GJC 0.22.3 native Astra/Sol extension
+# GJC native Astra/Sol extension
 
 Canonical fork: <https://github.com/snowykr/gjc-superkit>, preserving the history
 of <https://github.com/dbc-hbin/omp-superkit>. This is an extension for an
-**existing official GJC 0.22.3 installation**, not another GJC distribution.
+**existing official GJC installation**, not another GJC distribution.
 It does not install OMP's SUPER, Prewalk, code mode, skills, workflow catalog,
 release checker, or provider workflows into GJC, and it adds no GJC network,
 authentication, or credential authority. The original OMP entry point remains
@@ -42,8 +42,11 @@ Model switches are evaluated afresh each turn. GJC rebuilds the baseline before
 the hook, so neither repeated target turns nor switching away retain a prior
 addition. Main/sub roles come only from `ctx.sessionMetadata`, not prompt text.
 Unknown or contradictory contracts leave the host prompt alone with a bounded
-warning. An unsupported host version fails extension activation visibly, without
-changing GJC or registering a partial handler.
+warning. Activation requires the native event-registration API, not an exact GJC version.
+Each turn validates the prompt blocks, session role and live tool view before
+adding guidance. `gjc update` therefore does not require updating a version
+allowlist. Future breaking API changes can still prevent loading or leave a turn
+unchanged; accepting a version is not proof of compatibility with every release.
 
 ## Install once into ordinary user-global extension discovery
 
@@ -52,20 +55,22 @@ is not that authorization. Review a complete verified commit and license first;
 do not substitute a moving branch, short hash or unverified example revision.
 No live installation is performed by this implementation's tests.
 
-1. Confirm the existing official `gjc --version` is exactly `0.22.3`. Do not
-   downgrade a live installation to satisfy this guide.
+1. Check `gjc --version`. No release-number gate or downgrade is required.
+   The pinned CI fixture verifies 0.22.3; use the isolated local-binary check below
+   to verify the installed host after an update.
 2. Clone the canonical fork into a **new private staging directory outside any
    extension discovery directory**, check out the full verified commit, inspect
    the complete diff and `git status --short`. Preserve any existing files.
 3. Identify the existing installation's selected user agent directory. Its
    default is `~/.gjc/agent`; a configured profile can differ. Do not guess a
    different profile, inspect credentials or change authentication/settings.
-4. With GJC stopped, move that reviewed checkout into a new, absent
+4. Move that reviewed checkout into a new, absent
    `<selected-user-agent-dir>/extensions/gjc-superkit/`. Do not merge into an
    existing checkout, follow an untrusted redirected directory or overwrite user
    files. Keep the checkout and ancestors owned by the intended account and not
-   writable by other principals. No dependency install or build is needed by the
-   extension; GJC loads its TypeScript natively.
+   writable by other principals. Existing sessions must be restarted to load the
+   new extension; do not hot-reload code into active sessions. No dependency install
+   or build is needed by the extension; GJC loads its TypeScript natively.
 5. Start ordinary `gjc` in the intended workspace and select Astra/Sol normally.
    Restart existing sessions after installing or updating extension code.
 
@@ -151,7 +156,26 @@ bun gjc/prepare-host.ts
 bun run test:gjc:host
 ```
 
-The last two commands obtain and run an **isolated test fixture** of the official
+To verify the existing local host without downloading, replacing or downgrading it:
+
+```bash
+bun gjc/host-check.ts --binary /absolute/path/to/gjc
+```
+
+This explicit opt-in accepts an owned, non-symlink executable and records its
+SHA-256, size and actual version. It uses the same isolated profiles and loopback
+scenarios, not the live user profile or provider credentials. Unlike the default
+pinned fixture, it does not authenticate the binary against a published release
+digest: the supplied executable is trusted by the operator. Run it again after
+host updates when compatibility evidence is needed.
+
+The local-binary harness has also passed on official GJC 0.22.4, darwin-arm64:
+ordinary Astra/Sol tool turns, non-target preservation, a genuine task child,
+and ACP live switching all passed with complete additive guidance and unchanged
+host blocks. This is process-level integration evidence, not an interactive TUI
+or external-model quality claim.
+
+The last two default commands above obtain and run an **isolated test fixture** of the official
 Linux x64 0.22.3 release inside ignored `.gjc-native-fixture/`; they do not install,
 replace or launch the user's active GJC. The fixture copies the relocated
 `src/request/presets.ts` and its `prompts/models` closure at identical nested

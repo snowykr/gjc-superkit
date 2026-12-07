@@ -2,7 +2,7 @@
 
 English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
-Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [native Astra/Sol extension for GJC 0.22.3](gjc/AI-GUIDE.md). It loads in ordinary GJC coding sessions and composes the complete adapted model guidance with the host's unchanged prompt blocks; tools and sessions remain host-owned.
+Snowy's fork of [omp-superkit](https://github.com/dbc-hbin/omp-superkit), adding a [native Astra/Sol extension for GJC](gjc/AI-GUIDE.md). It loads in ordinary GJC coding sessions and composes the complete adapted model guidance with the host's unchanged prompt blocks; tools and sessions remain host-owned.
 
 The original model-specific prompts, code mode and SUPER workflows for [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) remain below. OMP retains control of tools, permissions and execution; its extension adapts working methods and adds planning, research and specialist skills.
 
@@ -92,7 +92,7 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 
 Repository layout: [extension entry](index.ts), [request and model guidance](src/request/), and [SUPER workflows](src/workflows/). OMP resources live in `prompts/`, `skills/`, and `agents/`; `upstream/` holds pinned frontend sources and their materializer. Bun tests live in [`tests/unit/`](tests/unit/); `tests/*-host-check.ts` exercise OMP itself.
 
-## GJC 0.22.3 native extension
+## GJC native extension
 
 Separate from the OMP workflows above, [`gjc/`](gjc/) automatically selects the adapted Astra/Sol source prompt on each ordinary GJC turn. Install once through GJC's supported user-global extension discovery, then use `gjc` normally. There is no separate launcher, no second GJC installation, and no special prompt flag. Host/project/custom rules and actual coding tools are preserved. The model guidance is appended, not a claim to replace GJC's mandatory prompt. See the [GJC AI guide](gjc/AI-GUIDE.md) for reviewed installation, removal, provenance, exact adaptations and verification limits.
 
@@ -104,7 +104,7 @@ This fork does not ship the OMP Google AI Ultra runtime provider or its standalo
 
 ## Updates and tests
 
-Development checks require Bun 1.4.4 or newer (matching upstream CI), Node 24 and Go. This is a test/development requirement, not a change to the supported GJC 0.22.3 release.
+Development checks require Bun 1.4.4 or newer (matching upstream CI), Node 24 and Go. This is a test/development requirement, not a requirement to replace GJC. The native extension checks API capabilities rather than an exact host version, so ordinary `gjc update` does not require a version-allowlist edit.
 
 When the main interactive OMP TUI starts, Superkit checks this fork's [GitHub Releases](https://github.com/snowykr/gjc-superkit/releases) in the background. It compares the latest stable release with the installed Superkit version and shows a link if the release is newer. The check is cached for the UTC day. It doesn't run Git, prompt you, install anything, or update itself. Start OMP with `--offline` or set `startup.checkUpdate` to `false` to disable both the check and the notice. This check never runs through the native GJC entry point; an absent fork release produces no notice.
 

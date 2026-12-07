@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import activate, { SUPPORTED_GJC_VERSION, selectBehavior } from "./index.ts";
+import activate, { selectBehavior } from "./index.ts";
 import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext, Selection } from "./index.ts";
 import { ADDITION_MARKER, buildBehavior } from "./behavior.ts";
 
@@ -66,48 +66,35 @@ function activateWith(version: unknown): { handler: StartHandler; registrations:
   return { handler: handlers[0]!, registrations: handlers.map(() => "before_agent_start") };
 }
 
-describe("version admission", () => {
-  test("registers the turn handler only on the exact supported release", () => {
-    const { handler, registrations } = activateWith(SUPPORTED_GJC_VERSION);
-
-    expect(SUPPORTED_GJC_VERSION).toBe("0.22.3");
-    expect(registrations).toEqual(["before_agent_start"]);
-    expect(typeof handler).toBe("function");
-  });
-
-  test.each(["0.22.2", "0.22.4", "0.22", "1.0.0", "0.22.3-rc.1", "", " 0.22.3 "])(
-    "rejects the incompatible version %p before any handler is registered",
+describe("capability admission", () => {
+  test.each(["0.22.3", "0.22.4", "1.0.0", "0.22.5-rc.1", "", undefined, 22])(
+    "applies guidance with a compatible API regardless of version %p",
     version => {
-      const registrations: string[] = [];
-      const api = {
-        pi: { VERSION: version },
-        on(event: "before_agent_start") {
-          registrations.push(event);
-        },
-      } as ExtensionAPI;
-
-      expect(() => activate(api)).toThrow(/0\.22\.3/);
-      expect(registrations).toEqual([]);
+      const { handler, registrations } = activateWith(version);
+      expect(registrations).toEqual(["before_agent_start"]);
+      const prompt = ["Host policy"];
+      expect(handler(startEvent(prompt), makeContext())?.systemPrompt).toEqual([
+        ...prompt,
+        buildBehavior(false, DEFAULT_TOOLS),
+      ]);
     },
   );
 
-  test.each([
-    ["a missing root namespace", {}],
-    ["a missing version", { pi: {} }],
-    ["a non-string version", { pi: { VERSION: 22 } }],
-    ["a null root namespace", { pi: null }],
-  ])("rejects %s before any handler is registered", (_label, partial) => {
-    const registrations: string[] = [];
-    const api = {
-      pi: (partial as unknown as { pi?: unknown }).pi,
-      on(event: string) {
-        registrations.push(event);
-      },
-    } as unknown as ExtensionAPI;
-
-    expect(() => activate(api)).toThrow(/0\.22\.3/);
-    expect(registrations).toEqual([]);
+  test("does not access the host version namespace", () => {
+    const handlers: StartHandler[] = [];
+    activate({
+      get pi(): never { throw new Error("version must not be read"); },
+      on(_event: "before_agent_start", handler: StartHandler) { handlers.push(handler); },
+    } as ExtensionAPI);
+    expect(handlers[0]!(startEvent(), makeContext())?.systemPrompt).toHaveLength(2);
   });
+
+  test.each([undefined, null, {}, { on: null }, { on: "not callable" }])(
+    "rejects a missing event API %p",
+    api => {
+      expect(() => activate(api as unknown as ExtensionAPI)).toThrow("before_agent_start event API");
+    },
+  );
 });
 
 describe("target model selection", () => {
@@ -430,7 +417,7 @@ describe("live context reads", () => {
 
 describe("refusal warnings", () => {
   test("a metadata refusal warns once per reason and skips produce no UI side effects", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const notifications: Notification[] = [];
 
     const refused = handler(startEvent(["Host policy"]), makeContext({ sessionMetadata: undefined }, notifications));
@@ -448,7 +435,7 @@ describe("refusal warnings", () => {
   });
 
   test("distinct refusal reasons each warn once", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const notifications: Notification[] = [];
 
     expect(handler(startEvent(["Host policy"]), makeContext({ sessionMetadata: undefined }, notifications))).toBeUndefined();
@@ -465,7 +452,7 @@ describe("refusal warnings", () => {
   });
 
   test("warnings never echo the host prompt or tool configuration", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const notifications: Notification[] = [];
     const secret = "HOST-PRIVATE-PROMPT-CONTENT";
 
@@ -483,7 +470,7 @@ describe("refusal warnings", () => {
   });
 
   test("tool contract refusals warn without letting a host tool error escape", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const notifications: Notification[] = [];
     const context = makeContext(
       {
@@ -505,7 +492,7 @@ describe("refusal warnings", () => {
   });
 
   test("a throwing or absent notification surface cannot corrupt the turn result", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const throwing = makeContext({
       sessionMetadata: undefined,
       ui: {
@@ -521,7 +508,7 @@ describe("refusal warnings", () => {
   });
 
   test("normal applied turns have no UI side effects", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     const notifications: Notification[] = [];
     const result = handler(startEvent(["Host policy"]), makeContext({}, notifications));
 
@@ -532,7 +519,7 @@ describe("refusal warnings", () => {
 
 describe("default activation", () => {
   test("returns only the replaced turn prompt and keeps foreign blocks untouched", () => {
-    const { handler, registrations } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler, registrations } = activateWith("0.22.4");
     expect(registrations).toHaveLength(1);
 
     const blocks = ["Host policy", "Project rules", "<custom-user-note>Keep me</custom-user-note>"];
@@ -554,7 +541,7 @@ describe("default activation", () => {
   });
 
   test("registered handler follows the live model getter off target and back", () => {
-    const { handler } = activateWith(SUPPORTED_GJC_VERSION);
+    const { handler } = activateWith("0.22.4");
     let current: ExtensionContext["model"] = { id: TARGET_MODEL_ID };
     const context: ExtensionContext = {
       ui: { notify() {} },

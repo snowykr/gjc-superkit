@@ -1,9 +1,10 @@
-// Shared, fixture-only constants and verification for the pinned official GJC
-// release. This module never installs or reads a user profile: every path is
-// resolved under the checkout's ignored .gjc-native-fixture directory.
+// Fixture-only verification for the pinned official release or an explicitly
+// supplied local GJC binary. Profiles and probes stay under the checkout's
+// ignored .gjc-native-fixture directory; no user profile is read or installed.
 import { strict as assert } from "node:assert";
-import { lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { constants } from "node:fs";
+import { access, lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 export const HOST_GJC_VERSION = "0.22.3";
 export const HOST_FIXTURE_DIR = ".gjc-native-fixture";
@@ -17,13 +18,14 @@ export const HOST_BINARY_URL =
 const FIXTURE_PATH = "/usr/local/bin:/usr/bin:/bin";
 
 export interface VerifiedFixtureBinary {
+  selection: "pinned-release" | "local";
   path: string;
   sha256: string;
   size: number;
   version: string;
 }
 
-/** The prepared binary and the fixture provider are intentionally Linux x64 only. */
+/** Only the pinned release asset is Linux x64 specific. */
 export function assertFixturePlatform(): void {
   assert(
     process.platform === "linux" && process.arch === "x64",
@@ -114,9 +116,12 @@ async function readBinaryVersion(path: string): Promise<string> {
         new Response(child.stderr).text(),
         child.exited,
       ]);
-      assert(exit === 0, `Pinned GJC fixture version probe exited ${exit} (stderr bytes ${stderr.length}).`);
+      assert(exit === 0, `GJC fixture version probe exited ${exit} (stderr bytes ${stderr.length}).`);
       const version = stdout.trim();
-      assert(version.length > 0 && version.length < 200, "Pinned GJC fixture returned an unexpected version string.");
+      assert(
+        version.length < 200 && /^gjc\/\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version),
+        "GJC fixture returned an unexpected version string.",
+      );
       return version;
     } finally {
       clearTimeout(timer);
@@ -142,7 +147,6 @@ async function readBinaryVersion(path: string): Promise<string> {
  * replaced; prepare-host.ts is the only writer.
  */
 export async function verifyFixtureBinary(): Promise<VerifiedFixtureBinary> {
-  assertFixturePlatform();
   await ensureFixtureRoot({ create: false });
   const path = fixtureBinaryPath();
   let info;
@@ -158,10 +162,31 @@ export async function verifyFixtureBinary(): Promise<VerifiedFixtureBinary> {
   assert.equal(info.size, HOST_BINARY_SIZE, "Pinned GJC fixture binary byte size does not match the exact release asset.");
   const sha256 = await sha256File(path);
   assert.equal(sha256, HOST_BINARY_SHA256, "Pinned GJC fixture binary SHA-256 does not match the exact release asset.");
-  // Version execution is allowed only after the exact-byte check above.
+  // Refuse unsupported hosts only after integrity checks so those guards can
+  // be exercised on every platform. Never execute this Linux asset elsewhere.
+  assertFixturePlatform();
   const version = await readBinaryVersion(path);
   assert.equal(version, `gjc/${HOST_GJC_VERSION}`, "Pinned GJC fixture binary reported an unexpected version.");
-  return { path, sha256, size: info.size, version };
+  return { selection: "pinned-release", path, sha256, size: info.size, version };
+}
+
+export function assertLocalBinaryPath(path: string): void {
+  assert(isAbsolute(path) && !/[\0\r\n]/.test(path), "Local GJC binary path must be absolute and contain no NUL or newline.");
+}
+
+/** Explicit opt-in trusts an operator-owned executable, not the pinned digest. */
+export async function verifyLocalBinary(path: string): Promise<VerifiedFixtureBinary> {
+  assertLocalBinaryPath(path);
+  const info = await lstat(path);
+  assert(info.isFile() && !info.isSymbolicLink(), "Local GJC binary must be a regular non-symlink file.");
+  assert.equal(info.uid, process.getuid?.(), "Local GJC binary must be owned by the current user.");
+  assert.equal((info.mode & 0o022) === 0, true, "Local GJC binary must not be writable by group or other users.");
+  assert((info.mode & 0o100) !== 0, "Local GJC binary must be executable by its owner.");
+  await access(path, constants.X_OK);
+  const sha256 = await sha256File(path);
+  await ensureFixtureRoot({ create: true });
+  const version = await readBinaryVersion(path);
+  return { selection: "local", path, sha256, size: info.size, version };
 }
 
 export function relativeFixturePath(path: string): string {
