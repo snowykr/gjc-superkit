@@ -207,6 +207,143 @@ test("an errored turn is not replayed, as in pi", () => {
   ]);
 });
 
+test("a developer message replays as ordered user input, matching the native OMP converter", () => {
+  // superstack emits role:developer mode-only instructions (synthetic
+  // continuations); the native OMP converter renders them as user_input steps.
+  const context: Context = {
+    messages: [
+      { role: "user", content: "hello", timestamp: 1 },
+      {
+        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
+        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 2,
+        content: [{ type: "toolCall", id: "call_1", name: "read", arguments: { path: "x" } }],
+      },
+      {
+        role: "toolResult", toolCallId: "call_1", toolName: "read", isError: false, timestamp: 3,
+        content: [{ type: "text", text: "contents" }],
+      },
+      { role: "developer", content: "Mode: research. Continue the current run.", synthetic: true, timestamp: 4 },
+      { role: "user", content: "and this", timestamp: 5 },
+    ],
+  };
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "user_input", content: [{ type: "text", text: "hello" }] },
+    { type: "thought", signature: SKIP_THOUGHT_SIGNATURE },
+    { type: "function_call", id: "call_1", name: "read", arguments: { path: "x" } },
+    { type: "function_result", call_id: "call_1", name: "read", result: "contents" },
+    { type: "user_input", content: [{ type: "text", text: "Mode: research. Continue the current run." }] },
+    { type: "user_input", content: [{ type: "text", text: "and this" }] },
+  ]);
+});
+
+test("a developer message carries text and images in order, like a user message", () => {
+  const context: Context = {
+    messages: [
+      { role: "user", content: "hello", timestamp: 1 },
+      {
+        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
+        model: "gemini-4-hydrogen", usage, stopReason: "stop", timestamp: 2,
+        content: [{ type: "text", text: "ok" }],
+      },
+      {
+        role: "developer", timestamp: 3,
+        content: [
+          { type: "text", text: "dev" },
+          { type: "image", mimeType: "image/jpeg", data: "ZZZ" },
+          { type: "text", text: "after" },
+        ],
+      },
+      { role: "user", content: "next", timestamp: 4 },
+    ],
+  };
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "user_input", content: [{ type: "text", text: "hello" }] },
+    { type: "model_output", content: [{ type: "text", text: "ok" }] },
+    {
+      type: "user_input",
+      content: [
+        { type: "text", text: "dev" },
+        { type: "image", mime_type: "image/jpeg", data: "ZZZ" },
+        { type: "text", text: "after" },
+      ],
+    },
+    { type: "user_input", content: [{ type: "text", text: "next" }] },
+  ]);
+});
+
+test("a developer turn closes a pending call with pi's synthetic error result", () => {
+  const context: Context = {
+    messages: [
+      {
+        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
+        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
+        content: [{ type: "toolCall", id: "call_2", name: "read", arguments: {} }],
+      },
+      { role: "developer", content: "continue", timestamp: 2 },
+      { role: "user", content: "next", timestamp: 3 },
+    ],
+  };
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "thought", signature: SKIP_THOUGHT_SIGNATURE },
+    { type: "function_call", id: "call_2", name: "read", arguments: {} },
+    {
+      type: "function_result",
+      call_id: "call_2",
+      name: "read",
+      result: "No result provided",
+      is_error: true,
+    },
+    { type: "user_input", content: [{ type: "text", text: "continue" }] },
+    { type: "user_input", content: [{ type: "text", text: "next" }] },
+  ]);
+});
+
+test("a result before a developer turn is not duplicated", () => {
+  const context: Context = {
+    messages: [
+      {
+        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
+        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
+        content: [{ type: "toolCall", id: "call_3", name: "read", arguments: {} }],
+      },
+      {
+        role: "toolResult", toolCallId: "call_3", toolName: "read", isError: false, timestamp: 2,
+        content: [{ type: "text", text: "done" }],
+      },
+      { role: "developer", content: "continue", timestamp: 3 },
+    ],
+  };
+  const results = buildPiInteractionsRequest(model, context, {}).input
+    .filter(step => step.type === "function_result");
+  expect(results).toEqual([
+    { type: "function_result", call_id: "call_3", name: "read", result: "done" },
+  ]);
+});
+
+test("a developer image becomes pi's placeholder on a text-only model", () => {
+  const textOnly: Model<"google-interactions"> = { ...model, id: "gemini-4-hydrogen-text", input: ["text"] };
+  const context: Context = {
+    messages: [{
+      role: "developer", timestamp: 1,
+      content: [
+        { type: "text", text: "dev" },
+        { type: "image", mimeType: "image/png", data: "AAA" },
+        { type: "text", text: "after" },
+      ],
+    }],
+  };
+  expect(buildPiInteractionsRequest(textOnly, context, {}).input).toEqual([
+    {
+      type: "user_input",
+      content: [
+        { type: "text", text: "dev" },
+        { type: "text", text: "(image omitted: model does not support images)" },
+        { type: "text", text: "after" },
+      ],
+    },
+  ]);
+});
+
 test("a usage anchor already covers the prompt, so the cap is not counted twice", () => {
   // pi: usage 1,020,000 with a 1,048,576 window and a 4,096/15% margin leaves 24,480.
   const context: Context = {

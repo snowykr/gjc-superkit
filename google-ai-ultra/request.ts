@@ -13,7 +13,9 @@
  * - `generation_config` omitted entirely when empty, else `thinking_level`,
  *   `thinking_summaries: "auto"`, `max_output_tokens`, `tool_choice`.
  * - `input`: user_input / thought / model_output / function_call /
- *   function_result steps with pi's exact merge and sentinel rules.
+ *   function_result steps with pi's exact merge and sentinel rules. OMP
+ *   developer messages (including synthetic continuations) map to
+ *   `user_input`, matching the pinned OMP Google Interactions converter.
  *
  * Unpaired surrogates are removed (pi's `sanitizeSurrogates`), not replaced.
  */
@@ -91,8 +93,9 @@ function convertMessages(model: Model<"google-interactions">, context: Context):
   const steps: PiInteractionStep[] = [];
   // pi passes no id normalizer here, so tool call ids replay verbatim.
   for (const message of transformPiMessages(context.messages, model)) {
-    // pi's converter emits steps for user, assistant and toolResult only.
-    if (message.role === "user") {
+    // Preserve OMP developer guidance as user_input, like its native
+    // Google Interactions converter; pi's remaining step rules stay intact.
+    if (message.role === "user" || message.role === "developer") {
       const content =
         typeof message.content === "string"
           ? [{ type: "text" as const, text: sanitizeSurrogates(message.content) }]

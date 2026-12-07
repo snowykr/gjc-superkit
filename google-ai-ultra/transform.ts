@@ -3,14 +3,16 @@
  * (`packages/ai/src/api/transform-messages.ts`).
  *
  * pi's version also replays `system` messages; OMP carries the prompt in
- * `Context.systemPrompt` instead, so those branches are dropped. Everything
- * else is pi's behavior, which differs from OMP's general-purpose replay
- * repairer in ways that change the bytes:
+ * `Context.systemPrompt` instead, so those branches are dropped. OMP developer
+ * messages (including synthetic continuations) form input boundaries like user
+ * messages. Everything else is pi's behavior, which differs from
+ * OMP's general-purpose replay repairer in ways that change the bytes:
  *
  * - Thinking from another model is dropped, never demoted to visible text.
  * - Tool call ids are never rewritten; pi passes no id normalizer.
  * - A still-unanswered call gets an error result `"No result provided"` at the
- *   next assistant/user boundary or at the end, never by looking ahead.
+ *   next assistant/user/developer boundary or at the end, never by looking
+ *   ahead.
  * - Incomplete (`error`/`aborted`) turns are skipped whole.
  */
 import type { AssistantMessage, ImageContent, Message, Model, TextContent, ToolCall, ToolResultMessage } from "@oh-my-pi/pi-ai";
@@ -118,8 +120,8 @@ export function transformPiMessages(messages: Message[], model: Model): Message[
     } else if (message.role === "toolResult") {
       existingToolResultIds.add(message.toolCallId);
       result.push(message);
-    } else if (message.role === "user") {
-      // A new user turn interrupts tool flow.
+    } else if (message.role === "user" || message.role === "developer") {
+      // A new user or developer turn interrupts tool flow.
       closePendingToolCalls();
       result.push(message);
     } else {
